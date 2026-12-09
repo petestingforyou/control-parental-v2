@@ -41,7 +41,7 @@ jobs:
 
       - name: Generar Gradle Wrapper
         working-directory: android
-        run: gradle wrapper --gradle-version 8.13 --gradle-distribution-type bin
+        run: gradle wrapper --gradle-version 8.13 --distribution-type bin
 
       - name: Compilar APK
         working-directory: android
