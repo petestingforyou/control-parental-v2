@@ -3,6 +3,7 @@ package com.controlparental.v2
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -11,6 +12,8 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
 
 class MainActivity : AppCompatActivity() {
 
@@ -29,19 +32,17 @@ class MainActivity : AppCompatActivity() {
         iniciarAutenticacion()
     }
 
+    // AUTENTICACION FIREBASE
+
     private fun iniciarAutenticacion() {
 
         estadoFirebase.text = "Conectando con Firebase..."
 
         val auth = FirebaseAuth.getInstance()
+        val usuarioActual = auth.currentUser
 
-        // Evitar crear otra sesión si ya existe una.
-        if (auth.currentUser != null) {
-            estadoFirebase.text = "Sesión activa en Firebase"
-            estadoFirebase.setTextColor(Color.rgb(21, 128, 61))
-            estadoFirebase.background = redondeado(
-                Color.rgb(220, 252, 231), 30
-            )
+        if (usuarioActual != null) {
+            registrarDispositivo(usuarioActual.uid)
             return
         }
 
@@ -50,28 +51,105 @@ class MainActivity : AppCompatActivity() {
 
                 if (tarea.isSuccessful) {
 
-                    estadoFirebase.text = "Conectado a Firebase"
-                    estadoFirebase.setTextColor(
-                        Color.rgb(21, 128, 61)
-                    )
-                    estadoFirebase.background = redondeado(
-                        Color.rgb(220, 252, 231), 30
-                    )
+                    val uid = tarea.result?.user?.uid
+
+                    if (uid != null) {
+                        registrarDispositivo(uid)
+                    } else {
+                        mostrarErrorFirebase("No se obtuvo el UID")
+                    }
 
                 } else {
 
-                    estadoFirebase.text =
-                        "Error de conexión: ${tarea.exception?.localizedMessage ?: "Error desconocido"}"
-
-                    estadoFirebase.setTextColor(
-                        Color.rgb(185, 28, 28)
-                    )
-                    estadoFirebase.background = redondeado(
-                        Color.rgb(254, 226, 226), 30
+                    mostrarErrorFirebase(
+                        tarea.exception?.localizedMessage
+                            ?: "Error de autenticacion"
                     )
                 }
             }
     }
+
+    // REGISTRO DEL DISPOSITIVO EN FIRESTORE
+
+    private fun registrarDispositivo(uid: String) {
+
+        estadoFirebase.text = "Registrando dispositivo..."
+
+        val firestore = FirebaseFirestore.getInstance()
+
+        val referencia = firestore
+            .collection("dispositivos")
+            .document(uid)
+
+        val nombreDispositivo =
+            "${Build.MANUFACTURER} ${Build.MODEL}".trim()
+
+        val versionApp = packageManager
+            .getPackageInfo(packageName, 0)
+            .versionName ?: "1.0"
+
+        val datos = hashMapOf<String, Any?>(
+            "uid" to uid,
+            "nombre" to nombreDispositivo,
+            "plataforma" to "Android",
+            "version" to versionApp,
+            "familiaId" to null,
+            "estado" to "sin_vincular"
+        )
+
+        firestore.runTransaction { transaccion ->
+
+            val documento = transaccion.get(referencia)
+
+            if (documento.exists()) {
+
+                transaccion.update(referencia, datos)
+
+            } else {
+
+                datos["fechaRegistro"] =
+                    FieldValue.serverTimestamp()
+
+                transaccion.set(referencia, datos)
+            }
+
+            true
+
+        }.addOnSuccessListener {
+
+            estadoFirebase.text =
+                "Dispositivo registrado en Firebase"
+
+            estadoFirebase.setTextColor(
+                Color.rgb(21, 128, 61)
+            )
+
+            estadoFirebase.background = redondeado(
+                Color.rgb(220, 252, 231), 30
+            )
+
+        }.addOnFailureListener { error ->
+
+            mostrarErrorFirebase(
+                "Error al registrar: ${error.localizedMessage}"
+            )
+        }
+    }
+
+    private fun mostrarErrorFirebase(mensaje: String) {
+
+        estadoFirebase.text = mensaje
+
+        estadoFirebase.setTextColor(
+            Color.rgb(185, 28, 28)
+        )
+
+        estadoFirebase.background = redondeado(
+            Color.rgb(254, 226, 226), 30
+        )
+    }
+
+    // INTERFAZ PRINCIPAL
 
     private fun crearPantalla(): View {
 
@@ -116,7 +194,7 @@ class MainActivity : AppCompatActivity() {
         )
 
         titulo.addView(
-            texto("Protección familiar", 13f, gris)
+            texto("Proteccion familiar", 13f, gris)
         )
 
         encabezado.addView(
@@ -131,7 +209,7 @@ class MainActivity : AppCompatActivity() {
         contenido.addView(encabezado)
         espacio(contenido, 28)
 
-        // Tarjeta del dispositivo
+        // TARJETA DEL DISPOSITIVO
 
         val principal = tarjeta(Color.WHITE)
 
@@ -149,7 +227,7 @@ class MainActivity : AppCompatActivity() {
 
         principal.addView(
             texto(
-                "Este dispositivo todavía no está vinculado a una familia.",
+                "Este dispositivo todavia no esta vinculado a una familia.",
                 14f,
                 gris
             )
@@ -185,14 +263,14 @@ class MainActivity : AppCompatActivity() {
         espacio(contenido, 28)
 
         contenido.addView(
-            texto("Configuración", 20f, oscuro, true)
+            texto("Configuracion", 20f, oscuro, true)
         )
 
         espacio(contenido, 14)
 
         contenido.addView(
             crearOpcion(
-                "Vinculación familiar",
+                "Vinculacion familiar",
                 "Conecta este dispositivo con el panel familiar."
             )
         )
@@ -210,8 +288,8 @@ class MainActivity : AppCompatActivity() {
 
         contenido.addView(
             crearOpcion(
-                "Límites de uso",
-                "Administra los tiempos de utilización."
+                "Limites de uso",
+                "Administra los tiempos de utilizacion."
             )
         )
 
@@ -219,7 +297,7 @@ class MainActivity : AppCompatActivity() {
 
         contenido.addView(
             texto(
-                "Control Parental V2 · Versión 1.0",
+                "Control Parental V2 - Version 1.0",
                 12f,
                 gris
             ).apply {
@@ -274,7 +352,10 @@ class MainActivity : AppCompatActivity() {
         return contenedor
     }
 
+    // COMPONENTES VISUALES
+
     private fun tarjeta(color: Int): LinearLayout {
+
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(18), dp(18), dp(18))
@@ -337,6 +418,7 @@ class MainActivity : AppCompatActivity() {
         layout: LinearLayout,
         alto: Int
     ) {
+
         layout.addView(
             View(this),
             LinearLayout.LayoutParams(1, dp(alto))
@@ -344,6 +426,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun dp(valor: Int): Int {
+
         return (
             valor * resources.displayMetrics.density
         ).toInt()
