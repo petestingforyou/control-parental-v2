@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "811029913096",
+    "project_id": "control-parental-v2",
+    "storage_bucket": "control-parental-v2.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:811029913096:android:73250d7b54984a2ce67bbd",
+        "android_client_info": {
+          "package_name": "com.controlparental.v2"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD7oC6sB9mUqwr7dDWhOj0z-uWV7mZ4eWU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
