@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Control Parental V2</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            font-family: Arial, sans-serif;
+            background: #f1f5f9;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .contenedor {
+            width: 100%;
+            max-width: 420px;
+            background: white;
+            padding: 32px;
+            border-radius: 18px;
+            box-shadow: 0 10px 30px rgba(0,0,0,.08);
+        }
+
+        .logo {
+            width: 55px;
+            height: 55px;
+            border-radius: 15px;
+            background: #2563eb;
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 22px;
+            font-weight: bold;
+            margin-bottom: 20px;
+        }
+
+        h1 {
+            color: #172554;
+            margin-bottom: 8px;
+        }
+
+        .descripcion {
+            color: #64748b;
+            margin-bottom: 25px;
+            line-height: 1.5;
+        }
+
+        label {
+            display: block;
+            margin: 15px 0 7px;
+            color: #334155;
+            font-weight: bold;
+            font-size: 14px;
+        }
+
+        input {
+            width: 100%;
+            padding: 13px;
+            border: 1px solid #cbd5e1;
+            border-radius: 9px;
+            font-size: 15px;
+        }
+
+        input:focus {
+            outline: 2px solid #93c5fd;
+            border-color: #2563eb;
+        }
+
+        button {
+            width: 100%;
+            padding: 14px;
+            margin-top: 18px;
+            border: none;
+            border-radius: 9px;
+            background: #2563eb;
+            color: white;
+            font-size: 15px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #1d4ed8;
+        }
+
+        .secundario {
+            background: #e2e8f0;
+            color: #1e293b;
+        }
+
+        .secundario:hover {
+            background: #cbd5e1;
+        }
+
+        #mensaje {
+            margin-top: 18px;
+            font-size: 14px;
+            line-height: 1.5;
+            color: #475569;
+            overflow-wrap: anywhere;
+        }
+
+        .pie {
+            margin-top: 25px;
+            text-align: center;
+            font-size: 12px;
+            color: #94a3b8;
+        }
+    </style>
+</head>
+
+<body>
+
+    <main class="contenedor">
+
+        <div class="logo">CP</div>
+
+        <h1>Control Parental</h1>
+
+        <p class="descripcion">
+            Accede a tu cuenta para administrar
+            los dispositivos de tu familia.
+        </p>
+
+        <form id="formularioAcceso">
+
+            <label for="correo">Correo electrónico</label>
+
+            <input
+                type="email"
+                id="correo"
+                placeholder="padre@correo.com"
+                autocomplete="email"
+                required
+            >
+
+            <label for="contrasena">Contraseña</label>
+
+            <input
+                type="password"
+                id="contrasena"
+                placeholder="Tu contraseña"
+                autocomplete="current-password"
+                minlength="6"
+                required
+            >
+
+            <button type="submit" id="btnAcceder">
+                Iniciar sesión
+            </button>
+
+            <button
+                type="button"
+                class="secundario"
+                id="btnRegistro"
+            >
+                Crear cuenta de padre
+            </button>
+
+        </form>
+
+        <div id="mensaje" role="status" aria-live="polite"></div>
+
+        <div class="pie">
+            Control Parental V2 · Versión 1.0
+        </div>
+
+    </main>
+
+    <script type="module" src="./js/acceso.js"></script>
+
+</body>
+</html>
