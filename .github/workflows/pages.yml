@@ -1,0 +1,46 @@
+name: Publicar panel web
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'web/panel/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  publicar:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v6
+
+      - name: Configurar GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Preparar archivos del panel
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: web/panel
+
+      - name: Publicar sitio
+        id: deployment
+        uses: actions/deploy-pages@v4
