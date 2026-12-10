@@ -1,3 +1,4 @@
+
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-app.js";
 
 import {
@@ -11,7 +12,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js";
 
 const firebaseConfig = {
-    apiKey: "AIzaSyCSSFdbocc3cT8QpiiAmYBjlDOI5-T-m90c",
+    apiKey: "AIzaSyBZZAMG9AFYZrA5rrI27xY-IhTvJhjeKl0",
     authDomain: "control-parental-v2.firebaseapp.com",
     projectId: "control-parental-v2",
     storageBucket: "control-parental-v2.firebasestorage.app",
