@@ -1,10 +1,10 @@
+
 <!DOCTYPE html>
 <html lang="es">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Control Parental V2</title>
-
     <style>
         * {
             box-sizing: border-box;
@@ -12,80 +12,51 @@
 
         body {
             margin: 0;
-            min-height: 100vh;
+            padding: 20px;
             font-family: Arial, sans-serif;
             background: #f1f5f9;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 20px;
+            color: #1e293b;
         }
 
         .contenedor {
-            width: 100%;
-            max-width: 420px;
-            background: white;
-            padding: 32px;
-            border-radius: 18px;
-            box-shadow: 0 10px 30px rgba(0,0,0,.08);
+            max-width: 850px;
+            margin: 30px auto;
         }
 
-        .logo {
-            width: 55px;
-            height: 55px;
-            border-radius: 15px;
-            background: #2563eb;
-            color: white;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 22px;
-            font-weight: bold;
+        .tarjeta {
+            background: white;
+            padding: 24px;
             margin-bottom: 20px;
+            border-radius: 12px;
+            box-shadow: 0 3px 12px rgba(0,0,0,.07);
+        }
+
+        h1, h2 {
+            margin-top: 0;
         }
 
         h1 {
-            color: #172554;
-            margin-bottom: 8px;
-        }
-
-        .descripcion {
-            color: #64748b;
-            margin-bottom: 25px;
-            line-height: 1.5;
-        }
-
-        label {
-            display: block;
-            margin: 15px 0 7px;
-            color: #334155;
-            font-weight: bold;
-            font-size: 14px;
+            color: #1d4ed8;
         }
 
         input {
+            display: block;
             width: 100%;
-            padding: 13px;
+            padding: 12px;
+            margin: 10px 0;
             border: 1px solid #cbd5e1;
-            border-radius: 9px;
-            font-size: 15px;
-        }
-
-        input:focus {
-            outline: 2px solid #93c5fd;
-            border-color: #2563eb;
+            border-radius: 7px;
+            font-size: 16px;
         }
 
         button {
-            width: 100%;
-            padding: 14px;
-            margin-top: 18px;
-            border: none;
-            border-radius: 9px;
+            padding: 12px 18px;
+            margin: 5px 5px 5px 0;
+            border: 0;
+            border-radius: 7px;
             background: #2563eb;
             color: white;
             font-size: 15px;
-            font-weight: bold;
             cursor: pointer;
         }
 
@@ -93,91 +64,161 @@
             background: #1d4ed8;
         }
 
-        .secundario {
-            background: #e2e8f0;
-            color: #1e293b;
+        button.secundario {
+            background: #475569;
         }
 
-        .secundario:hover {
-            background: #cbd5e1;
+        button.peligro {
+            background: #dc2626;
         }
 
-        #mensaje {
-            margin-top: 18px;
-            font-size: 14px;
-            line-height: 1.5;
-            color: #475569;
+        .oculto {
+            display: none;
+        }
+
+        .mensaje {
+            margin-top: 12px;
+            padding: 10px;
+            border-radius: 7px;
+            background: #eff6ff;
+            color: #1e40af;
             overflow-wrap: anywhere;
         }
 
-        .pie {
-            margin-top: 25px;
-            text-align: center;
-            font-size: 12px;
-            color: #94a3b8;
+        .dato {
+            padding: 14px;
+            margin: 12px 0;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            overflow-wrap: anywhere;
+        }
+
+        .codigo {
+            font-size: 25px;
+            font-weight: bold;
+            letter-spacing: 3px;
+            color: #15803d;
+        }
+
+        .dispositivo {
+            padding: 12px;
+            margin: 8px 0;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+        }
+
+        .nota {
+            color: #64748b;
+            font-size: 13px;
         }
     </style>
 </head>
-
 <body>
 
-    <main class="contenedor">
+<div class="contenedor">
 
-        <div class="logo">CP</div>
+    <header class="tarjeta">
+        <h1>Control Parental V2</h1>
+        <p>Administración familiar de dispositivos.</p>
+    </header>
 
-        <h1>Control Parental</h1>
-
-        <p class="descripcion">
-            Accede a tu cuenta para administrar
-            los dispositivos de tu familia.
-        </p>
+    <section id="seccionAcceso" class="tarjeta">
+        <h2>Acceso de padres</h2>
 
         <form id="formularioAcceso">
-
-            <label for="correo">Correo electrónico</label>
-
             <input
                 type="email"
                 id="correo"
-                placeholder="padre@correo.com"
-                autocomplete="email"
+                placeholder="Correo electrónico"
                 required
             >
-
-            <label for="contrasena">Contraseña</label>
 
             <input
                 type="password"
                 id="contrasena"
-                placeholder="Tu contraseña"
-                autocomplete="current-password"
-                minlength="6"
+                placeholder="Contraseña"
                 required
+                minlength="6"
             >
 
             <button type="submit" id="btnAcceder">
-                Iniciar sesión
+                Acceder
             </button>
 
-            <button
-                type="button"
-                class="secundario"
-                id="btnRegistro"
-            >
-                Crear cuenta de padre
+            <button type="button" id="btnRegistro" class="secundario">
+                Crear cuenta
             </button>
-
         </form>
 
-        <div id="mensaje" role="status" aria-live="polite"></div>
+        <div id="mensajeAcceso" class="mensaje oculto"></div>
+    </section>
 
-        <div class="pie">
-            Control Parental V2 · Versión 1.0
+    <section id="seccionPanel" class="oculto">
+
+        <div class="tarjeta">
+            <h2>Mi familia</h2>
+
+            <p>Cuenta: <strong id="correoUsuario"></strong></p>
+
+            <div id="familiaNoCreada">
+                <p>Todavía no tienes una familia configurada.</p>
+
+                <input
+                    type="text"
+                    id="nombreFamilia"
+                    placeholder="Nombre de la familia"
+                    maxlength="50"
+                >
+
+                <button id="btnCrearFamilia">
+                    Crear mi familia
+                </button>
+            </div>
+
+            <div id="familiaCreada" class="oculto">
+                <div class="dato">
+                    <p>Alias de familia:</p>
+                    <div id="aliasFamilia" class="codigo"></div>
+                </div>
+
+                <h2>Vincular dispositivo</h2>
+
+                <p>
+                    Genera un código e introdúcelo en la aplicación
+                    Android del dispositivo que deseas vincular.
+                </p>
+
+                <button id="btnGenerarCodigo">
+                    Generar código de vinculación
+                </button>
+
+                <div id="contenedorCodigo" class="dato oculto">
+                    <p>Código de vinculación:</p>
+                    <div id="codigoVinculacion" class="codigo"></div>
+                    <p id="expiracionCodigo" class="nota"></p>
+                </div>
+
+                <h2>Dispositivos vinculados</h2>
+                <div id="listaDispositivos">
+                    <p class="nota">Cargando dispositivos...</p>
+                </div>
+            </div>
         </div>
 
-    </main>
+        <div class="tarjeta">
+            <button id="btnCerrarSesion" class="peligro">
+                Cerrar sesión
+            </button>
+        </div>
 
-    <script type="module" src="./js/acceso.js"></script>
+    </section>
+
+    <div id="mensajeGeneral" class="mensaje oculto"></div>
+
+</div>
+
+<script type="module" src="./js/acceso.js"></script>
 
 </body>
 </html>
