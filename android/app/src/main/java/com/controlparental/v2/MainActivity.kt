@@ -1,3 +1,4 @@
+
 package com.controlparental.v2
 
 import android.graphics.Color
@@ -88,13 +89,12 @@ class MainActivity : AppCompatActivity() {
             .getPackageInfo(packageName, 0)
             .versionName ?: "1.0"
 
-        val datos = hashMapOf<String, Any?>(
+        // Datos que pueden actualizarse en cada inicio.
+        val datos = hashMapOf<String, Any>(
             "uid" to uid,
             "nombre" to nombreDispositivo,
             "plataforma" to "Android",
-            "version" to versionApp,
-            "familiaId" to null,
-            "estado" to "sin_vincular"
+            "version" to versionApp
         )
 
         firestore.runTransaction { transaccion ->
@@ -103,10 +103,15 @@ class MainActivity : AppCompatActivity() {
 
             if (documento.exists()) {
 
+                // Actualizamos los datos del dispositivo,
+                // pero conservamos su vinculacion familiar.
                 transaccion.update(referencia, datos)
 
             } else {
 
+                // Registro inicial de un dispositivo nuevo.
+                datos["familiaId"] = ""
+                datos["estado"] = "sin_vincular"
                 datos["fechaRegistro"] =
                     FieldValue.serverTimestamp()
 
@@ -297,7 +302,7 @@ class MainActivity : AppCompatActivity() {
 
         contenido.addView(
             texto(
-                "Control Parental V2 - Version 1.0",
+                "Control Parental V2 - Version 1.1",
                 12f,
                 gris
             ).apply {
