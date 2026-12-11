@@ -1,4 +1,3 @@
-
 package com.controlparental.v2
 
 import android.graphics.Color
@@ -6,8 +5,11 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -15,6 +17,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
 
 class MainActivity : AppCompatActivity() {
 
@@ -24,11 +27,20 @@ class MainActivity : AppCompatActivity() {
     private val fondo = Color.rgb(241, 245, 249)
 
     private lateinit var estadoFirebase: TextView
+    private lateinit var estadoVinculacion: TextView
+    private lateinit var etiquetaEstado: TextView
+    private lateinit var campoAlias: EditText
+    private lateinit var campoCodigo: EditText
+    private lateinit var botonVincular: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         setContentView(crearPantalla())
+
+        botonVincular.setOnClickListener {
+            vincularDispositivo()
+        }
 
         iniciarAutenticacion()
     }
@@ -61,7 +73,6 @@ class MainActivity : AppCompatActivity() {
                     }
 
                 } else {
-
                     mostrarErrorFirebase(
                         tarea.exception?.localizedMessage
                             ?: "Error de autenticacion"
@@ -70,7 +81,7 @@ class MainActivity : AppCompatActivity() {
             }
     }
 
-    // REGISTRO DEL DISPOSITIVO EN FIRESTORE
+    // REGISTRO PRINCIPAL DEL DISPOSITIVO
 
     private fun registrarDispositivo(uid: String) {
 
@@ -89,7 +100,6 @@ class MainActivity : AppCompatActivity() {
             .getPackageInfo(packageName, 0)
             .versionName ?: "1.0"
 
-        // Datos que pueden actualizarse en cada inicio.
         val datos = hashMapOf<String, Any>(
             "uid" to uid,
             "nombre" to nombreDispositivo,
@@ -103,13 +113,11 @@ class MainActivity : AppCompatActivity() {
 
             if (documento.exists()) {
 
-                // Actualizamos los datos del dispositivo,
-                // pero conservamos su vinculacion familiar.
+                // Conservamos familiaId y los datos de vinculacion.
                 transaccion.update(referencia, datos)
 
             } else {
 
-                // Registro inicial de un dispositivo nuevo.
                 datos["familiaId"] = ""
                 datos["estado"] = "sin_vincular"
                 datos["fechaRegistro"] =
@@ -133,6 +141,8 @@ class MainActivity : AppCompatActivity() {
                 Color.rgb(220, 252, 231), 30
             )
 
+            comprobarVinculacion(uid)
+
         }.addOnFailureListener { error ->
 
             mostrarErrorFirebase(
@@ -140,6 +150,376 @@ class MainActivity : AppCompatActivity() {
             )
         }
     }
+
+    // COMPROBAR SI EL DISPOSITIVO YA ESTA VINCULADO
+
+    private fun comprobarVinculacion(uid: String) {
+
+        val referencia = FirebaseFirestore.getInstance()
+            .collection("dispositivos")
+            .document(uid)
+
+        referencia.get()
+            .addOnSuccessListener { documento ->
+
+                if (!documento.exists()) return@addOnSuccessListener
+
+                val familiaId =
+                    documento.getString("familiaId") ?: ""
+
+                val alias =
+                    documento.getString("aliasFamilia") ?: ""
+
+                if (familiaId.isNotBlank()) {
+
+                    actualizarEstadoVinculacion(
+                        true,
+                        if (alias.isNotBlank()) alias else familiaId
+                    )
+
+                } else {
+
+                    actualizarEstadoVinculacion(false)
+                }
+            }
+            .addOnFailureListener {
+                estadoVinculacion.text =
+                    "No se pudo comprobar la vinculacion."
+            }
+    }
+
+    // VINCULACION FAMILIAR
+
+    private fun vincularDispositivo() {
+
+        val alias = campoAlias.text.toString()
+            .trim()
+            .uppercase()
+
+        val codigo = campoCodigo.text.toString()
+            .trim()
+            .uppercase()
+
+        if (!alias.matches(
+                Regex("FAM-[A-HJ-NP-Z2-9]{6}")
+            )
+        ) {
+            campoAlias.error =
+                "Introduce un alias FAM valido."
+
+            return
+        }
+
+        if (!codigo.matches(
+                Regex("[A-HJ-NP-Z2-9]{10}")
+            )
+        ) {
+            campoCodigo.error =
+                "El codigo debe tener 10 caracteres."
+
+            return
+        }
+
+        val usuario = FirebaseAuth.getInstance().currentUser
+
+        if (usuario == null) {
+            estadoVinculacion.text =
+                "No hay una sesion de dispositivo activa."
+            return
+        }
+
+        botonVincular.isEnabled = false
+        estadoVinculacion.text =
+            "Comprobando codigo de vinculacion..."
+
+        val uid = usuario.uid
+        val firestore = FirebaseFirestore.getInstance()
+
+        // 1. Buscar el alias de la familia.
+
+        val referenciaAlias = firestore
+            .collection("familiasAlias")
+            .document(alias)
+
+        referenciaAlias.get()
+            .addOnSuccessListener { documentoAlias ->
+
+                if (!documentoAlias.exists()) {
+                    finalizarVinculacion(
+                        "El alias familiar no existe."
+                    )
+                    return@addOnSuccessListener
+                }
+
+                val familiaId =
+                    documentoAlias.getString("familiaId")
+
+                if (familiaId.isNullOrBlank()) {
+                    finalizarVinculacion(
+                        "El alias no tiene una familia asociada."
+                    )
+                    return@addOnSuccessListener
+                }
+
+                // 2. Comprobar que el dispositivo no este vinculado.
+
+                val referenciaPrincipal = firestore
+                    .collection("dispositivos")
+                    .document(uid)
+
+                referenciaPrincipal.get()
+                    .addOnSuccessListener { documentoPrincipal ->
+
+                        val familiaActual =
+                            documentoPrincipal.getString("familiaId") ?: ""
+
+                        if (familiaActual.isNotBlank()) {
+
+                            finalizarVinculacion(
+                                "Este dispositivo ya esta vinculado."
+                            )
+
+                            actualizarEstadoVinculacion(
+                                true,
+                                documentoPrincipal.getString(
+                                    "aliasFamilia"
+                                ) ?: familiaActual
+                            )
+
+                            return@addOnSuccessListener
+                        }
+
+                        // 3. Consultar el codigo temporal.
+
+                        val referenciaCodigo = firestore
+                            .collection("familias")
+                            .document(familiaId)
+                            .collection("codigosVinculacion")
+                            .document(codigo)
+
+                        referenciaCodigo.get()
+                            .addOnSuccessListener { documentoCodigo ->
+
+                                if (!documentoCodigo.exists()) {
+                                    finalizarVinculacion(
+                                        "El codigo no existe o no esta disponible."
+                                    )
+                                    return@addOnSuccessListener
+                                }
+
+                                val datosCodigo =
+                                    documentoCodigo.data ?: emptyMap()
+
+                                val estado =
+                                    datosCodigo["estado"] as? String
+
+                                val propietario =
+                                    datosCodigo["creadoPor"] as? String
+
+                                val expiracion =
+                                    datosCodigo["expiraEn"]
+                                            as? com.google.firebase.Timestamp
+
+                                if (estado != "pendiente") {
+                                    finalizarVinculacion(
+                                        "El codigo ya fue utilizado."
+                                    )
+                                    return@addOnSuccessListener
+                                }
+
+                                if (propietario != familiaId) {
+                                    finalizarVinculacion(
+                                        "El codigo no pertenece a esta familia."
+                                    )
+                                    return@addOnSuccessListener
+                                }
+
+                                if (
+                                    expiracion == null ||
+                                    expiracion.toDate().time <=
+                                    System.currentTimeMillis()
+                                ) {
+                                    finalizarVinculacion(
+                                        "El codigo ha caducado. Genera uno nuevo."
+                                    )
+                                    return@addOnSuccessListener
+                                }
+
+                                // 4. Preparar la vinculacion atomica.
+
+                                ejecutarVinculacion(
+                                    uid,
+                                    alias,
+                                    codigo,
+                                    familiaId
+                                )
+                            }
+                            .addOnFailureListener { error ->
+                                finalizarVinculacion(
+                                    "No se pudo consultar el codigo: " +
+                                        (error.localizedMessage ?: "")
+                                )
+                            }
+                    }
+                    .addOnFailureListener { error ->
+                        finalizarVinculacion(
+                            "No se pudo consultar el dispositivo: " +
+                                (error.localizedMessage ?: "")
+                        )
+                    }
+            }
+            .addOnFailureListener { error ->
+                finalizarVinculacion(
+                    "No se pudo consultar la familia: " +
+                        (error.localizedMessage ?: "")
+                )
+            }
+    }
+
+    // REGISTRO Y CONSUMO DEL CODIGO EN UNA SOLA OPERACION
+
+    private fun ejecutarVinculacion(
+        uid: String,
+        alias: String,
+        codigo: String,
+        familiaId: String
+    ) {
+
+        val firestore = FirebaseFirestore.getInstance()
+
+        val referenciaDispositivo = firestore
+            .collection("familias")
+            .document(familiaId)
+            .collection("dispositivos")
+            .document(uid)
+
+        val referenciaCodigo = firestore
+            .collection("familias")
+            .document(familiaId)
+            .collection("codigosVinculacion")
+            .document(codigo)
+
+        val referenciaPrincipal = firestore
+            .collection("dispositivos")
+            .document(uid)
+
+        val nombre = Build.MODEL
+        val fabricante = Build.MANUFACTURER
+
+        val lote = firestore.batch()
+
+        // Documento visible para el panel web.
+
+        val datosDispositivo = hashMapOf<String, Any>(
+            "uid" to uid,
+            "modelo" to nombre,
+            "fabricante" to fabricante,
+            "plataforma" to "Android",
+            "codigoVinculacion" to codigo,
+            "aliasFamilia" to alias,
+            "vinculadoEn" to FieldValue.serverTimestamp()
+        )
+
+        lote.set(
+            referenciaDispositivo,
+            datosDispositivo
+        )
+
+        // Consumir el codigo temporal.
+
+        lote.update(
+            referenciaCodigo,
+            mapOf(
+                "estado" to "consumido",
+                "usadoPor" to uid,
+                "consumidoEn" to FieldValue.serverTimestamp()
+            )
+        )
+
+        // Actualizar el registro principal sin perder sus datos.
+
+        lote.set(
+            referenciaPrincipal,
+            mapOf(
+                "familiaId" to familiaId,
+                "aliasFamilia" to alias,
+                "estado" to "vinculado",
+                "codigoVinculacion" to codigo,
+                "vinculadoEn" to FieldValue.serverTimestamp()
+            ),
+            SetOptions.merge()
+        )
+
+        estadoVinculacion.text =
+            "Finalizando vinculacion..."
+
+        lote.commit()
+            .addOnSuccessListener {
+
+                actualizarEstadoVinculacion(true, alias)
+
+                campoAlias.isEnabled = false
+                campoCodigo.isEnabled = false
+
+                estadoVinculacion.text =
+                    "Dispositivo vinculado correctamente."
+
+            }
+            .addOnFailureListener { error ->
+
+                finalizarVinculacion(
+                    "No se pudo completar la vinculacion: " +
+                        (error.localizedMessage ?: "Error desconocido")
+                )
+            }
+    }
+
+    private fun finalizarVinculacion(mensaje: String) {
+
+        estadoVinculacion.text = mensaje
+        botonVincular.isEnabled = true
+    }
+
+    private fun actualizarEstadoVinculacion(
+        vinculado: Boolean,
+        alias: String = ""
+    ) {
+
+        if (vinculado) {
+
+            etiquetaEstado.text = "Vinculado"
+            etiquetaEstado.setTextColor(Color.WHITE)
+            etiquetaEstado.background = redondeado(
+                Color.rgb(21, 128, 61), 30
+            )
+
+            estadoVinculacion.text =
+                "Familia asociada: $alias"
+
+            campoAlias.isEnabled = false
+            campoCodigo.isEnabled = false
+            botonVincular.isEnabled = false
+
+        } else {
+
+            etiquetaEstado.text = "Sin vincular"
+            etiquetaEstado.setTextColor(
+                Color.rgb(146, 64, 14)
+            )
+            etiquetaEstado.background = redondeado(
+                Color.rgb(254, 243, 199), 30
+            )
+
+            campoAlias.isEnabled = true
+            campoCodigo.isEnabled = true
+            botonVincular.isEnabled = true
+
+            estadoVinculacion.text =
+                "Vinculacion familiar pendiente."
+        }
+    }
+
+    // ERRORES DE FIREBASE
 
     private fun mostrarErrorFirebase(mensaje: String) {
 
@@ -232,7 +612,7 @@ class MainActivity : AppCompatActivity() {
 
         principal.addView(
             texto(
-                "Este dispositivo todavia no esta vinculado a una familia.",
+                "Vincula este telefono con tu familia.",
                 14f,
                 gris
             )
@@ -240,13 +620,13 @@ class MainActivity : AppCompatActivity() {
 
         espacio(principal, 16)
 
-        principal.addView(
-            etiqueta(
-                "Sin vincular",
-                Color.rgb(254, 243, 199),
-                Color.rgb(146, 64, 14)
-            )
+        etiquetaEstado = etiqueta(
+            "Sin vincular",
+            Color.rgb(254, 243, 199),
+            Color.rgb(146, 64, 14)
         )
+
+        principal.addView(etiquetaEstado)
 
         espacio(principal, 14)
 
@@ -267,20 +647,92 @@ class MainActivity : AppCompatActivity() {
         contenido.addView(principal)
         espacio(contenido, 28)
 
+        // VINCULACION FAMILIAR
+
         contenido.addView(
-            texto("Configuracion", 20f, oscuro, true)
+            texto("Vinculacion familiar", 20f, oscuro, true)
         )
 
         espacio(contenido, 14)
 
-        contenido.addView(
-            crearOpcion(
-                "Vinculacion familiar",
-                "Conecta este dispositivo con el panel familiar."
+        val tarjetaVinculacion = tarjeta(Color.WHITE)
+
+        tarjetaVinculacion.addView(
+            texto(
+                "Introduce los datos que aparecen en el panel web.",
+                14f,
+                gris
             )
         )
 
-        espacio(contenido, 12)
+        espacio(tarjetaVinculacion, 18)
+
+        tarjetaVinculacion.addView(
+            texto("Alias de familia", 14f, oscuro, true)
+        )
+
+        espacio(tarjetaVinculacion, 8)
+
+        campoAlias = crearCampo(
+            "Ejemplo: FAM-ABC234",
+            InputType.TYPE_CLASS_TEXT or
+                InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+        )
+
+        tarjetaVinculacion.addView(campoAlias)
+
+        espacio(tarjetaVinculacion, 16)
+
+        tarjetaVinculacion.addView(
+            texto("Codigo temporal", 14f, oscuro, true)
+        )
+
+        espacio(tarjetaVinculacion, 8)
+
+        campoCodigo = crearCampo(
+            "Introduce los 10 caracteres",
+            InputType.TYPE_CLASS_TEXT or
+                InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+        )
+
+        tarjetaVinculacion.addView(campoCodigo)
+
+        espacio(tarjetaVinculacion, 18)
+
+        botonVincular = Button(this).apply {
+            text = "Vincular dispositivo"
+            isAllCaps = false
+            textSize = 15f
+            setTextColor(Color.WHITE)
+            background = redondeado(azul, 12)
+        }
+
+        tarjetaVinculacion.addView(
+            botonVincular,
+            LinearLayout.LayoutParams(-1, dp(52))
+        )
+
+        espacio(tarjetaVinculacion, 14)
+
+        estadoVinculacion = texto(
+            "Vinculacion familiar pendiente.",
+            13f,
+            gris
+        )
+
+        tarjetaVinculacion.addView(estadoVinculacion)
+
+        contenido.addView(tarjetaVinculacion)
+
+        espacio(contenido, 28)
+
+        // CONFIGURACIONES FUTURAS
+
+        contenido.addView(
+            texto("Otras configuraciones", 20f, oscuro, true)
+        )
+
+        espacio(contenido, 14)
 
         contenido.addView(
             crearOpcion(
@@ -311,6 +763,23 @@ class MainActivity : AppCompatActivity() {
         )
 
         return scroll
+    }
+
+    private fun crearCampo(
+        sugerencia: String,
+        tipo: Int
+    ): EditText {
+
+        return EditText(this).apply {
+            hint = sugerencia
+            textSize = 15f
+            setTextColor(oscuro)
+            setHintTextColor(gris)
+            inputType = tipo
+            isSingleLine = true
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = redondeado(fondo, 10)
+        }
     }
 
     private fun crearOpcion(
@@ -345,11 +814,7 @@ class MainActivity : AppCompatActivity() {
         )
 
         fila.addView(
-            etiqueta(
-                "Pendiente",
-                fondo,
-                gris
-            )
+            etiqueta("Pendiente", fondo, gris)
         )
 
         contenedor.addView(fila)
