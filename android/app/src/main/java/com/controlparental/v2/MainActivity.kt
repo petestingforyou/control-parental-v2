@@ -10,6 +10,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -21,10 +22,13 @@ import com.google.firebase.firestore.SetOptions
 
 class MainActivity : AppCompatActivity() {
 
-    private val azul = Color.rgb(37, 99, 235)
-    private val oscuro = Color.rgb(23, 37, 84)
+    // IDENTIDAD VISUAL GOLDEN CAGE
+
+    private val azul = Color.rgb(18, 100, 216)
+    private val oscuro = Color.rgb(7, 27, 85)
+    private val dorado = Color.rgb(244, 183, 46)
     private val gris = Color.rgb(100, 116, 139)
-    private val fondo = Color.rgb(241, 245, 249)
+    private val fondo = Color.rgb(243, 246, 252)
 
     private lateinit var estadoFirebase: TextView
     private lateinit var estadoVinculacion: TextView
@@ -35,6 +39,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        window.statusBarColor = oscuro
+        window.navigationBarColor = oscuro
 
         setContentView(crearPantalla())
 
@@ -75,7 +82,7 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     mostrarErrorFirebase(
                         tarea.exception?.localizedMessage
-                            ?: "Error de autenticacion"
+                            ?: "Error de autenticación"
                     )
                 }
             }
@@ -113,7 +120,7 @@ class MainActivity : AppCompatActivity() {
 
             if (documento.exists()) {
 
-                // Conservamos familiaId y los datos de vinculacion.
+                // Conservamos familiaId y los datos de vinculación.
                 transaccion.update(referencia, datos)
 
             } else {
@@ -184,7 +191,7 @@ class MainActivity : AppCompatActivity() {
             }
             .addOnFailureListener {
                 estadoVinculacion.text =
-                    "No se pudo comprobar la vinculacion."
+                    "No se pudo comprobar la vinculación."
             }
     }
 
@@ -205,7 +212,7 @@ class MainActivity : AppCompatActivity() {
             )
         ) {
             campoAlias.error =
-                "Introduce un alias FAM valido."
+                "Introduce un alias FAM válido."
 
             return
         }
@@ -215,7 +222,7 @@ class MainActivity : AppCompatActivity() {
             )
         ) {
             campoCodigo.error =
-                "El codigo debe tener 10 caracteres."
+                "El código debe tener 10 caracteres."
 
             return
         }
@@ -224,13 +231,13 @@ class MainActivity : AppCompatActivity() {
 
         if (usuario == null) {
             estadoVinculacion.text =
-                "No hay una sesion de dispositivo activa."
+                "No hay una sesión de dispositivo activa."
             return
         }
 
         botonVincular.isEnabled = false
         estadoVinculacion.text =
-            "Comprobando codigo de vinculacion..."
+            "Comprobando código de vinculación..."
 
         val uid = usuario.uid
         val firestore = FirebaseFirestore.getInstance()
@@ -261,7 +268,7 @@ class MainActivity : AppCompatActivity() {
                     return@addOnSuccessListener
                 }
 
-                // 2. Comprobar que el dispositivo no este vinculado.
+                // 2. Comprobar que el dispositivo no esté vinculado.
 
                 val referenciaPrincipal = firestore
                     .collection("dispositivos")
@@ -276,7 +283,7 @@ class MainActivity : AppCompatActivity() {
                         if (familiaActual.isNotBlank()) {
 
                             finalizarVinculacion(
-                                "Este dispositivo ya esta vinculado."
+                                "Este dispositivo ya está vinculado."
                             )
 
                             actualizarEstadoVinculacion(
@@ -289,7 +296,7 @@ class MainActivity : AppCompatActivity() {
                             return@addOnSuccessListener
                         }
 
-                        // 3. Consultar el codigo temporal.
+                        // 3. Consultar el código temporal.
 
                         val referenciaCodigo = firestore
                             .collection("familias")
@@ -302,7 +309,7 @@ class MainActivity : AppCompatActivity() {
 
                                 if (!documentoCodigo.exists()) {
                                     finalizarVinculacion(
-                                        "El codigo no existe o no esta disponible."
+                                        "El código no existe o no está disponible."
                                     )
                                     return@addOnSuccessListener
                                 }
@@ -322,14 +329,14 @@ class MainActivity : AppCompatActivity() {
 
                                 if (estado != "pendiente") {
                                     finalizarVinculacion(
-                                        "El codigo ya fue utilizado."
+                                        "El código ya fue utilizado."
                                     )
                                     return@addOnSuccessListener
                                 }
 
                                 if (propietario != familiaId) {
                                     finalizarVinculacion(
-                                        "El codigo no pertenece a esta familia."
+                                        "El código no pertenece a esta familia."
                                     )
                                     return@addOnSuccessListener
                                 }
@@ -340,12 +347,12 @@ class MainActivity : AppCompatActivity() {
                                     System.currentTimeMillis()
                                 ) {
                                     finalizarVinculacion(
-                                        "El codigo ha caducado. Genera uno nuevo."
+                                        "El código ha caducado. Genera uno nuevo."
                                     )
                                     return@addOnSuccessListener
                                 }
 
-                                // 4. Preparar la vinculacion atomica.
+                                // 4. Preparar la vinculación atómica.
 
                                 ejecutarVinculacion(
                                     uid,
@@ -356,7 +363,7 @@ class MainActivity : AppCompatActivity() {
                             }
                             .addOnFailureListener { error ->
                                 finalizarVinculacion(
-                                    "No se pudo consultar el codigo: " +
+                                    "No se pudo consultar el código: " +
                                         (error.localizedMessage ?: "")
                                 )
                             }
@@ -425,7 +432,7 @@ class MainActivity : AppCompatActivity() {
             datosDispositivo
         )
 
-        // Consumir el codigo temporal.
+        // Consumir el código temporal.
 
         lote.update(
             referenciaCodigo,
@@ -451,7 +458,7 @@ class MainActivity : AppCompatActivity() {
         )
 
         estadoVinculacion.text =
-            "Finalizando vinculacion..."
+            "Finalizando vinculación..."
 
         lote.commit()
             .addOnSuccessListener {
@@ -468,7 +475,7 @@ class MainActivity : AppCompatActivity() {
             .addOnFailureListener { error ->
 
                 finalizarVinculacion(
-                    "No se pudo completar la vinculacion: " +
+                    "No se pudo completar la vinculación: " +
                         (error.localizedMessage ?: "Error desconocido")
                 )
             }
@@ -515,7 +522,7 @@ class MainActivity : AppCompatActivity() {
             botonVincular.isEnabled = true
 
             estadoVinculacion.text =
-                "Vinculacion familiar pendiente."
+                "Vinculación familiar pendiente."
         }
     }
 
@@ -534,7 +541,7 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    // INTERFAZ PRINCIPAL
+    // INTERFAZ PRINCIPAL GOLDEN CAGE
 
     private fun crearPantalla(): View {
 
@@ -550,23 +557,22 @@ class MainActivity : AppCompatActivity() {
 
         scroll.addView(contenido)
 
+        // ENCABEZADO CON EL NUEVO LOGOTIPO
+
         val encabezado = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        val logo = TextView(this).apply {
-            text = "CP"
-            textSize = 20f
-            setTextColor(Color.WHITE)
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            background = redondeado(azul, 14)
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.ic_golden_cage)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            contentDescription = "Logotipo Golden Cage"
         }
 
         encabezado.addView(
             logo,
-            LinearLayout.LayoutParams(dp(48), dp(48))
+            LinearLayout.LayoutParams(dp(64), dp(64))
         )
 
         val titulo = LinearLayout(this).apply {
@@ -575,11 +581,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         titulo.addView(
-            texto("Control Parental", 21f, oscuro, true)
+            texto("Golden Cage", 23f, oscuro, true)
         )
 
         titulo.addView(
-            texto("Proteccion familiar", 13f, gris)
+            texto("Control parental inteligente", 12f, gris)
         )
 
         encabezado.addView(
@@ -588,7 +594,7 @@ class MainActivity : AppCompatActivity() {
         )
 
         encabezado.addView(
-            etiqueta("V2", azul, Color.WHITE)
+            etiqueta("GC", oscuro, Color.WHITE)
         )
 
         contenido.addView(encabezado)
@@ -605,14 +611,14 @@ class MainActivity : AppCompatActivity() {
         espacio(principal, 12)
 
         principal.addView(
-            texto("Bienvenido", 25f, oscuro, true)
+            texto("Bienvenido a Golden Cage", 23f, oscuro, true)
         )
 
         espacio(principal, 8)
 
         principal.addView(
             texto(
-                "Vincula este telefono con tu familia.",
+                "Vincula este teléfono con tu familia.",
                 14f,
                 gris
             )
@@ -650,7 +656,7 @@ class MainActivity : AppCompatActivity() {
         // VINCULACION FAMILIAR
 
         contenido.addView(
-            texto("Vinculacion familiar", 20f, oscuro, true)
+            texto("Vinculación familiar", 20f, oscuro, true)
         )
 
         espacio(contenido, 14)
@@ -684,7 +690,7 @@ class MainActivity : AppCompatActivity() {
         espacio(tarjetaVinculacion, 16)
 
         tarjetaVinculacion.addView(
-            texto("Codigo temporal", 14f, oscuro, true)
+            texto("Código temporal", 14f, oscuro, true)
         )
 
         espacio(tarjetaVinculacion, 8)
@@ -703,8 +709,9 @@ class MainActivity : AppCompatActivity() {
             text = "Vincular dispositivo"
             isAllCaps = false
             textSize = 15f
-            setTextColor(Color.WHITE)
-            background = redondeado(azul, 12)
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(oscuro)
+            background = redondeado(dorado, 12)
         }
 
         tarjetaVinculacion.addView(
@@ -715,7 +722,7 @@ class MainActivity : AppCompatActivity() {
         espacio(tarjetaVinculacion, 14)
 
         estadoVinculacion = texto(
-            "Vinculacion familiar pendiente.",
+            "Vinculación familiar pendiente.",
             13f,
             gris
         )
@@ -745,8 +752,8 @@ class MainActivity : AppCompatActivity() {
 
         contenido.addView(
             crearOpcion(
-                "Limites de uso",
-                "Administra los tiempos de utilizacion."
+                "Límites de uso",
+                "Administra los tiempos de utilización."
             )
         )
 
@@ -754,7 +761,7 @@ class MainActivity : AppCompatActivity() {
 
         contenido.addView(
             texto(
-                "Control Parental V2 - Version 1.1",
+                "Golden Cage - Versión 1.0",
                 12f,
                 gris
             ).apply {

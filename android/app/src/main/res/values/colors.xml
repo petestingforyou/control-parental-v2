@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="gc_navy">#071B55</color>
+    <color name="gc_blue">#1264D8</color>
+    <color name="gc_gold">#F4B72E</color>
+    <color name="gc_gold_dark">#A96A08</color>
+    <color name="gc_background">#F3F6FC</color>
+    <color name="gc_text">#10234F</color>
+</resources>
