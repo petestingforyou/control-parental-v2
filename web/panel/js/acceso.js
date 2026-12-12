@@ -15,7 +15,9 @@ import {
     onSnapshot,
     runTransaction,
     serverTimestamp,
-    Timestamp
+    Timestamp,
+    writeBatch,
+    deleteField
 } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js";
 
 // =====================================================
@@ -406,6 +408,7 @@ function escucharDispositivos(uid) {
 
                 listaDispositivos.appendChild(aviso);
 
+                dispositivoSeleccionadoId = null;
                 editorDispositivo.classList.add("oculto");
 
                 return;
@@ -458,10 +461,37 @@ function escucharDispositivos(uid) {
                     );
                 });
 
+                const botonDesvincular = document.createElement("button");
+
+                botonDesvincular.type = "button";
+                botonDesvincular.textContent = "Desvincular dispositivo";
+                botonDesvincular.className = "boton-peligro";
+
+                botonDesvincular.addEventListener("click", async () => {
+                    const confirmar = window.confirm(
+                        "¿Deseas desvincular este dispositivo? Se eliminarán su configuración y su estado administrativo de esta familia. El registro del dispositivo se conservará para permitir una nueva vinculación."
+                    );
+
+                    if (!confirmar) {
+                        return;
+                    }
+
+                    botonDesvincular.disabled = true;
+
+                    try {
+                        await desvincularDispositivo(documento.id);
+                    } catch (error) {
+                        mensajeError(error);
+                    } finally {
+                        botonDesvincular.disabled = false;
+                    }
+                });
+
                 elemento.appendChild(nombre);
                 elemento.appendChild(detalle);
                 elemento.appendChild(uidElemento);
                 elemento.appendChild(boton);
+                elemento.appendChild(botonDesvincular);
 
                 listaDispositivos.appendChild(elemento);
             });
@@ -477,6 +507,83 @@ function escucharDispositivos(uid) {
         (error) => {
             mensajeError(error);
         }
+    );
+}
+
+// =====================================================
+// DESVINCULAR DISPOSITIVO
+// =====================================================
+
+async function desvincularDispositivo(uid) {
+    if (!usuarioActual || !familiaActualId) {
+        throw new Error("No hay una familia activa.");
+    }
+
+    const referenciaDispositivoFamilia = doc(
+        db,
+        "familias",
+        familiaActualId,
+        "dispositivos",
+        uid
+    );
+
+    const referenciaConfiguracion = doc(
+        db,
+        "familias",
+        familiaActualId,
+        "dispositivos",
+        uid,
+        "configuracion",
+        "control"
+    );
+
+    const referenciaEstado = doc(
+        db,
+        "familias",
+        familiaActualId,
+        "dispositivos",
+        uid,
+        "estado",
+        "administracion"
+    );
+
+    const referenciaDispositivoPrincipal = doc(
+        db,
+        "dispositivos",
+        uid
+    );
+
+    const lote = writeBatch(db);
+
+    // Eliminar la configuración parental del dispositivo.
+    lote.delete(referenciaConfiguracion);
+
+    // Eliminar el último estado administrativo informado por Android.
+    lote.delete(referenciaEstado);
+
+    // Eliminar el registro del dispositivo dentro de la familia.
+    lote.delete(referenciaDispositivoFamilia);
+
+    // Conservar el registro principal, pero limpiar su vinculación.
+    lote.update(referenciaDispositivoPrincipal, {
+        familiaId: "",
+        aliasFamilia: "",
+        estado: "sin_vincular",
+        codigoVinculacion: "",
+        vinculadoEn: deleteField()
+    });
+
+    // Las cuatro operaciones se confirman juntas en Firestore.
+    await lote.commit();
+
+    if (dispositivoSeleccionadoId === uid) {
+        dispositivoSeleccionadoId = null;
+        editorDispositivo.classList.add("oculto");
+    }
+
+    mostrarMensaje(
+        mensajeGeneral,
+        "Dispositivo desvinculado correctamente. Su registro se conservó y puede volver a vincularse."
     );
 }
 
