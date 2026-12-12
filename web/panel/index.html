@@ -1,10 +1,12 @@
-
 <!DOCTYPE html>
 <html lang="es">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Control Parental V2</title>
+    <meta name="theme-color" content="#101827">
+
+    <title>Golden Cage - Control Parental</title>
+
     <style>
         * {
             box-sizing: border-box;
@@ -14,83 +16,120 @@
             margin: 0;
             padding: 20px;
             font-family: Arial, sans-serif;
-            background: #f1f5f9;
-            color: #1e293b;
+            background: #101827;
+            color: #e5e7eb;
         }
 
         .contenedor {
-            max-width: 850px;
-            margin: 30px auto;
+            max-width: 1000px;
+            margin: 25px auto;
         }
 
         .tarjeta {
-            background: white;
+            background: #1e293b;
             padding: 24px;
             margin-bottom: 20px;
-            border-radius: 12px;
-            box-shadow: 0 3px 12px rgba(0,0,0,.07);
-        }
-
-        h1, h2 {
-            margin-top: 0;
+            border: 1px solid #334155;
+            border-radius: 14px;
         }
 
         h1 {
-            color: #1d4ed8;
+            color: #fbbf24;
+            margin-top: 0;
         }
 
-        input {
+        h2 {
+            color: #f8fafc;
+            margin-top: 0;
+        }
+
+        h3 {
+            color: #fbbf24;
+        }
+
+        p {
+            line-height: 1.5;
+        }
+
+        input,
+        textarea,
+        select {
             display: block;
             width: 100%;
             padding: 12px;
             margin: 10px 0;
-            border: 1px solid #cbd5e1;
-            border-radius: 7px;
-            font-size: 16px;
+            border: 1px solid #475569;
+            border-radius: 8px;
+            background: #0f172a;
+            color: white;
+            font-size: 15px;
+        }
+
+        input[type="checkbox"] {
+            width: auto;
+            display: inline-block;
+            margin-right: 8px;
+        }
+
+        input[type="time"] {
+            min-width: 0;
         }
 
         button {
             padding: 12px 18px;
             margin: 5px 5px 5px 0;
             border: 0;
-            border-radius: 7px;
-            background: #2563eb;
-            color: white;
+            border-radius: 8px;
+            background: #d4a017;
+            color: #111827;
             font-size: 15px;
+            font-weight: bold;
             cursor: pointer;
         }
 
         button:hover {
-            background: #1d4ed8;
+            background: #fbbf24;
+        }
+
+        button:disabled {
+            opacity: .5;
+            cursor: not-allowed;
         }
 
         button.secundario {
             background: #475569;
+            color: white;
         }
 
         button.peligro {
             background: #dc2626;
+            color: white;
+        }
+
+        button.exito {
+            background: #15803d;
+            color: white;
         }
 
         .oculto {
-            display: none;
+            display: none !important;
         }
 
         .mensaje {
             margin-top: 12px;
-            padding: 10px;
-            border-radius: 7px;
-            background: #eff6ff;
-            color: #1e40af;
+            padding: 12px;
+            border-radius: 8px;
+            background: #334155;
+            color: #f8fafc;
             overflow-wrap: anywhere;
         }
 
         .dato {
             padding: 14px;
             margin: 12px 0;
-            background: #f8fafc;
-            border: 1px solid #e2e8f0;
-            border-radius: 8px;
+            background: #0f172a;
+            border: 1px solid #334155;
+            border-radius: 9px;
             overflow-wrap: anywhere;
         }
 
@@ -98,35 +137,141 @@
             font-size: 25px;
             font-weight: bold;
             letter-spacing: 3px;
-            color: #15803d;
+            color: #4ade80;
         }
 
         .dispositivo {
-            padding: 12px;
-            margin: 8px 0;
-            border: 1px solid #cbd5e1;
-            border-radius: 8px;
+            padding: 14px;
+            margin: 10px 0;
+            border: 1px solid #475569;
+            border-radius: 9px;
+            background: #0f172a;
+        }
+
+        .dispositivo button {
+            margin-top: 10px;
         }
 
         .nota {
-            color: #64748b;
+            color: #94a3b8;
             font-size: 13px;
+        }
+
+        .separador {
+            border: 0;
+            border-top: 1px solid #475569;
+            margin: 22px 0;
+        }
+
+        .fila {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 15px;
+            flex-wrap: wrap;
+        }
+
+        .dia {
+            display: grid;
+            grid-template-columns: 120px 1fr 1fr 110px 65px;
+            align-items: center;
+            gap: 10px;
+            padding: 10px;
+            margin: 8px 0;
+            background: #0f172a;
+            border: 1px solid #334155;
+            border-radius: 8px;
+        }
+
+        .dia input {
+            margin: 0;
+        }
+
+        .dia label {
+            font-size: 14px;
+        }
+
+        .estado {
+            padding: 10px;
+            border-radius: 8px;
+            background: #334155;
+            margin: 10px 0;
+        }
+
+        .estado.activo {
+            background: #14532d;
+            color: #bbf7d0;
+        }
+
+        .estado.bloqueado {
+            background: #7f1d1d;
+            color: #fecaca;
+        }
+
+        .avanzado {
+            border-color: #a78bfa;
+        }
+
+        .avanzado h2 {
+            color: #c4b5fd;
+        }
+
+        .advertencia {
+            padding: 12px;
+            background: #422006;
+            border: 1px solid #92400e;
+            color: #fde68a;
+            border-radius: 8px;
+            font-size: 13px;
+        }
+
+        .ayuda {
+            color: #94a3b8;
+            font-size: 12px;
+        }
+
+        @media (max-width: 650px) {
+            body {
+                padding: 10px;
+            }
+
+            .tarjeta {
+                padding: 17px;
+            }
+
+            .dia {
+                grid-template-columns: 1fr 1fr;
+            }
+
+            .dia .nombre-dia {
+                grid-column: 1 / -1;
+            }
+
+            .dia .dia-activo {
+                grid-column: 1 / -1;
+            }
         }
     </style>
 </head>
+
 <body>
 
 <div class="contenedor">
 
     <header class="tarjeta">
-        <h1>Control Parental V2</h1>
-        <p>Administración familiar de dispositivos.</p>
+        <h1>GOLDEN CAGE</h1>
+        <p>Administración y protección familiar de dispositivos.</p>
+        <p class="nota">Control parental y administración avanzada Android.</p>
     </header>
 
+    <!-- ACCESO -->
+
     <section id="seccionAcceso" class="tarjeta">
+
         <h2>Acceso de padres</h2>
 
         <form id="formularioAcceso">
+
             <input
                 type="email"
                 id="correo"
@@ -149,19 +294,37 @@
             <button type="button" id="btnRegistro" class="secundario">
                 Crear cuenta
             </button>
+
         </form>
 
         <div id="mensajeAcceso" class="mensaje oculto"></div>
+
     </section>
+
+    <!-- PANEL FAMILIAR -->
 
     <section id="seccionPanel" class="oculto">
 
         <div class="tarjeta">
-            <h2>Mi familia</h2>
 
-            <p>Cuenta: <strong id="correoUsuario"></strong></p>
+            <div class="fila">
+                <h2>Mi familia</h2>
+
+                <button
+                    id="btnCerrarSesion"
+                    class="peligro"
+                >
+                    Cerrar sesión
+                </button>
+            </div>
+
+            <p>
+                Cuenta:
+                <strong id="correoUsuario"></strong>
+            </p>
 
             <div id="familiaNoCreada">
+
                 <p>Todavía no tienes una familia configurada.</p>
 
                 <input
@@ -174,13 +337,17 @@
                 <button id="btnCrearFamilia">
                     Crear mi familia
                 </button>
+
             </div>
 
             <div id="familiaCreada" class="oculto">
+
                 <div class="dato">
                     <p>Alias de familia:</p>
                     <div id="aliasFamilia" class="codigo"></div>
                 </div>
+
+                <hr class="separador">
 
                 <h2>Vincular dispositivo</h2>
 
@@ -194,23 +361,219 @@
                 </button>
 
                 <div id="contenedorCodigo" class="dato oculto">
+
                     <p>Código de vinculación:</p>
+
                     <div id="codigoVinculacion" class="codigo"></div>
+
                     <p id="expiracionCodigo" class="nota"></p>
+
                 </div>
 
+                <hr class="separador">
+
                 <h2>Dispositivos vinculados</h2>
+
+                <p class="nota">
+                    Selecciona un dispositivo para administrar su configuración.
+                </p>
+
                 <div id="listaDispositivos">
                     <p class="nota">Cargando dispositivos...</p>
                 </div>
+
             </div>
+
         </div>
 
-        <div class="tarjeta">
-            <button id="btnCerrarSesion" class="peligro">
-                Cerrar sesión
-            </button>
-        </div>
+        <!-- ADMINISTRACION DEL DISPOSITIVO -->
+
+        <section id="editorDispositivo" class="oculto">
+
+            <div class="tarjeta">
+
+                <h2>Administrar dispositivo</h2>
+
+                <div class="dato">
+
+                    <strong id="nombreDispositivoSeleccionado">
+                        Dispositivo
+                    </strong>
+
+                    <p
+                        id="idDispositivoSeleccionado"
+                        class="nota"
+                    ></p>
+
+                </div>
+
+                <div id="estadoConfiguracion" class="estado">
+                    Selecciona un dispositivo.
+                </div>
+
+                <hr class="separador">
+
+                <!-- LIMITE GENERAL -->
+
+                <h2>Límite general de uso</h2>
+
+                <p>
+                    Tiempo máximo diario de utilización de aplicaciones.
+                </p>
+
+                <label for="limiteGeneralMinutos">
+                    Minutos permitidos al día
+                </label>
+
+                <input
+                    type="number"
+                    id="limiteGeneralMinutos"
+                    min="0"
+                    max="1440"
+                    value="120"
+                >
+
+                <p class="ayuda">
+                    Introduce 0 para no establecer un límite general.
+                </p>
+
+                <hr class="separador">
+
+                <!-- HORARIOS -->
+
+                <h2>Programación semanal</h2>
+
+                <p>
+                    Configura horarios y límites independientes para cada día.
+                </p>
+
+                <div id="editorSemana"></div>
+
+                <hr class="separador">
+
+                <!-- APLICACIONES -->
+
+                <h2>Aplicaciones</h2>
+
+                <p>
+                    Introduce los identificadores de paquete Android,
+                    uno por línea.
+                </p>
+
+                <label for="aplicacionesBloqueadas">
+                    Aplicaciones bloqueadas
+                </label>
+
+                <textarea
+                    id="aplicacionesBloqueadas"
+                    rows="5"
+                    placeholder="com.ejemplo.aplicacion"
+                ></textarea>
+
+                <label for="aplicacionesPermitidas">
+                    Aplicaciones siempre permitidas
+                </label>
+
+                <textarea
+                    id="aplicacionesPermitidas"
+                    rows="5"
+                    placeholder="com.android.dialer"
+                ></textarea>
+
+                <p class="ayuda">
+                    Los identificadores de paquete deben ser exactos.
+                    La aplicación Android todavía tendrá que implementar
+                    la aplicación efectiva de estas reglas.
+                </p>
+
+                <hr class="separador">
+
+                <!-- PESTILLO -->
+
+                <h2>Pestillo de bloqueo total</h2>
+
+                <div id="estadoPestillo" class="estado">
+                    Bloqueo total desactivado.
+                </div>
+
+                <p>
+                    Cuando se active, la orden permanecerá vigente
+                    indefinidamente hasta que el padre la desactive.
+                </p>
+
+                <button
+                    id="btnActivarBloqueo"
+                    class="peligro"
+                    type="button"
+                >
+                    Activar pestillo
+                </button>
+
+                <button
+                    id="btnDesactivarBloqueo"
+                    class="exito"
+                    type="button"
+                >
+                    Desbloquear dispositivo
+                </button>
+
+                <p class="advertencia">
+                    Guardar la orden no significa que el teléfono
+                    ya esté bloqueado. Android deberá recibirla
+                    y confirmar su aplicación.
+                </p>
+
+                <hr class="separador">
+
+                <!-- GUARDAR -->
+
+                <button
+                    id="btnGuardarConfiguracion"
+                    type="button"
+                >
+                    Guardar configuración
+                </button>
+
+                <button
+                    id="btnCerrarEditor"
+                    type="button"
+                    class="secundario"
+                >
+                    Cerrar administración
+                </button>
+
+            </div>
+
+            <!-- DEVICE OWNER -->
+
+            <div class="tarjeta avanzado">
+
+                <h2>Administración avanzada</h2>
+
+                <p>
+                    Android Device Owner
+                </p>
+
+                <div id="estadoDeviceOwner" class="estado">
+                    Estado pendiente de verificación por Android.
+                </div>
+
+                <div class="advertencia">
+                    Device Owner requiere un procedimiento especial
+                    de aprovisionamiento de Android. No se activa
+                    desde este panel ni mediante una simple modificación
+                    de Firestore.
+                </div>
+
+                <p class="nota">
+                    Las funciones avanzadas estarán disponibles
+                    cuando la aplicación confirme que el dispositivo
+                    está correctamente aprovisionado.
+                </p>
+
+            </div>
+
+        </section>
 
     </section>
 
