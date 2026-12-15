@@ -230,6 +230,15 @@
             font-size: 12px;
         }
 
+        .zona-peligro {
+            border: 1px solid #991b1b;
+            background: #2b1720;
+        }
+
+        .zona-peligro h2 {
+            color: #fca5a5;
+        }
+
         @media (max-width: 650px) {
             body {
                 padding: 10px;
@@ -380,6 +389,36 @@
 
                 <div id="listaDispositivos">
                     <p class="nota">Cargando dispositivos...</p>
+                </div>
+
+                <hr class="separador">
+
+                <!-- ELIMINAR FAMILIA -->
+
+                <div class="tarjeta zona-peligro">
+
+                    <h2>Zona de eliminación</h2>
+
+                    <p>
+                        Esta opción elimina la familia y sus datos
+                        asociados, incluidos los dispositivos vinculados,
+                        sus configuraciones y los códigos de vinculación.
+                    </p>
+
+                    <p class="advertencia">
+                        Esta operación es permanente. Los dispositivos
+                        dejarán de pertenecer a esta familia. No se debe
+                        confundir con eliminar una sola vinculación.
+                    </p>
+
+                    <button
+                        id="btnEliminarFamilia"
+                        class="peligro"
+                        type="button"
+                    >
+                        Eliminar familia permanentemente
+                    </button>
+
                 </div>
 
             </div>

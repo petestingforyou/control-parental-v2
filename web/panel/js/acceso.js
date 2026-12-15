@@ -12,6 +12,7 @@ import {
     getDoc,
     setDoc,
     collection,
+    getDocs,
     onSnapshot,
     runTransaction,
     serverTimestamp,
@@ -32,6 +33,7 @@ const btnRegistro = document.getElementById("btnRegistro");
 const btnCerrarSesion = document.getElementById("btnCerrarSesion");
 const btnCrearFamilia = document.getElementById("btnCrearFamilia");
 const btnGenerarCodigo = document.getElementById("btnGenerarCodigo");
+const btnEliminarFamilia = document.getElementById("btnEliminarFamilia");
 
 const seccionAcceso = document.getElementById("seccionAcceso");
 const seccionPanel = document.getElementById("seccionPanel");
@@ -408,7 +410,6 @@ function escucharDispositivos(uid) {
 
                 listaDispositivos.appendChild(aviso);
 
-                dispositivoSeleccionadoId = null;
                 editorDispositivo.classList.add("oculto");
 
                 return;
@@ -509,7 +510,6 @@ function escucharDispositivos(uid) {
         }
     );
 }
-
 // =====================================================
 // DESVINCULAR DISPOSITIVO
 // =====================================================
@@ -555,16 +555,10 @@ async function desvincularDispositivo(uid) {
 
     const lote = writeBatch(db);
 
-    // Eliminar la configuración parental del dispositivo.
     lote.delete(referenciaConfiguracion);
-
-    // Eliminar el último estado administrativo informado por Android.
     lote.delete(referenciaEstado);
-
-    // Eliminar el registro del dispositivo dentro de la familia.
     lote.delete(referenciaDispositivoFamilia);
 
-    // Conservar el registro principal, pero limpiar su vinculación.
     lote.update(referenciaDispositivoPrincipal, {
         familiaId: "",
         aliasFamilia: "",
@@ -573,7 +567,6 @@ async function desvincularDispositivo(uid) {
         vinculadoEn: deleteField()
     });
 
-    // Las cuatro operaciones se confirman juntas en Firestore.
     await lote.commit();
 
     if (dispositivoSeleccionadoId === uid) {
@@ -584,6 +577,197 @@ async function desvincularDispositivo(uid) {
     mostrarMensaje(
         mensajeGeneral,
         "Dispositivo desvinculado correctamente. Su registro se conservó y puede volver a vincularse."
+    );
+}
+
+// =====================================================
+// ELIMINAR FAMILIA COMPLETA
+// =====================================================
+
+async function eliminarFamiliaCompleta() {
+    if (!usuarioActual || !familiaActualId) {
+        throw new Error("No hay una familia activa.");
+    }
+
+    if (usuarioActual.uid !== familiaActualId) {
+        throw new Error("La cuenta actual no es propietaria de esta familia.");
+    }
+
+    const idFamilia = familiaActualId;
+    const referenciaFamilia = doc(db, "familias", idFamilia);
+    const resultadoFamilia = await getDoc(referenciaFamilia);
+
+    if (!resultadoFamilia.exists()) {
+        throw new Error("La familia ya no existe.");
+    }
+
+    const datosFamilia = resultadoFamilia.data();
+    const alias = datosFamilia.codigoFamilia || null;
+
+    const resultadoDispositivos = await getDocs(
+        collection(db, "familias", idFamilia, "dispositivos")
+    );
+
+    const resultadoCodigos = await getDocs(
+        collection(db, "familias", idFamilia, "codigosVinculacion")
+    );
+
+    const dispositivos = resultadoDispositivos.docs;
+    const codigos = resultadoCodigos.docs;
+
+    // Cada dispositivo necesita cuatro escrituras.
+    // Se procesan 100 dispositivos por lote para no superar
+    // el máximo de 500 operaciones de Firestore.
+
+    const TAMANO_LOTE_DISPOSITIVOS = 100;
+
+    for (
+        let inicio = 0;
+        inicio < dispositivos.length;
+        inicio += TAMANO_LOTE_DISPOSITIVOS
+    ) {
+        const lote = writeBatch(db);
+
+        const grupo = dispositivos.slice(
+            inicio,
+            inicio + TAMANO_LOTE_DISPOSITIVOS
+        );
+
+        for (const documento of grupo) {
+            const uid = documento.id;
+
+            const referenciaDispositivoFamilia = doc(
+                db,
+                "familias",
+                idFamilia,
+                "dispositivos",
+                uid
+            );
+
+            const referenciaConfiguracion = doc(
+                db,
+                "familias",
+                idFamilia,
+                "dispositivos",
+                uid,
+                "configuracion",
+                "control"
+            );
+
+            const referenciaEstado = doc(
+                db,
+                "familias",
+                idFamilia,
+                "dispositivos",
+                uid,
+                "estado",
+                "administracion"
+            );
+
+            const referenciaDispositivoPrincipal = doc(
+                db,
+                "dispositivos",
+                uid
+            );
+
+            lote.update(referenciaDispositivoPrincipal, {
+                familiaId: "",
+                aliasFamilia: "",
+                estado: "sin_vincular",
+                codigoVinculacion: "",
+                vinculadoEn: deleteField()
+            });
+
+            lote.delete(referenciaConfiguracion);
+            lote.delete(referenciaEstado);
+            lote.delete(referenciaDispositivoFamilia);
+        }
+
+        await lote.commit();
+    }
+
+    // Eliminar los códigos de vinculación por lotes.
+
+    const TAMANO_LOTE_CODIGOS = 450;
+
+    for (
+        let inicio = 0;
+        inicio < codigos.length;
+        inicio += TAMANO_LOTE_CODIGOS
+    ) {
+        const lote = writeBatch(db);
+
+        const grupo = codigos.slice(
+            inicio,
+            inicio + TAMANO_LOTE_CODIGOS
+        );
+
+        for (const documento of grupo) {
+            lote.delete(documento.ref);
+        }
+
+        await lote.commit();
+    }
+
+    // El alias se elimina mientras todavía existe el documento
+    // de familia, porque las reglas verifican al propietario.
+
+    if (alias) {
+        const referenciaAlias = doc(
+            db,
+            "familiasAlias",
+            alias
+        );
+
+        const loteAlias = writeBatch(db);
+        loteAlias.delete(referenciaAlias);
+        await loteAlias.commit();
+    }
+
+    // La familia se elimina al final.
+    // Así las reglas pueden verificar al propietario durante
+    // toda la limpieza de sus documentos asociados.
+
+    const loteFinal = writeBatch(db);
+    loteFinal.delete(referenciaFamilia);
+    await loteFinal.commit();
+
+    if (detenerDispositivos) {
+        detenerDispositivos();
+        detenerDispositivos = null;
+    }
+
+    familiaActualId = null;
+    dispositivoSeleccionadoId = null;
+    bloqueoTotalSolicitado = false;
+
+    editorDispositivo.classList.add("oculto");
+    familiaCreada.classList.add("oculto");
+    familiaNoCreada.classList.remove("oculto");
+
+    aliasFamilia.textContent = "";
+    listaDispositivos.replaceChildren();
+    contenedorCodigo.classList.add("oculto");
+
+    mostrarMensaje(
+        mensajeGeneral,
+        "La familia fue eliminada correctamente. Los dispositivos quedaron desvinculados y sus registros principales se conservaron."
+    );
+}
+
+// =====================================================
+// RUTAS DE CONFIGURACIÓN
+// =====================================================
+
+function referenciaConfiguracion(uid) {
+    return doc(
+        db,
+        "familias",
+        familiaActualId,
+        "dispositivos",
+        uid,
+        "configuracion",
+        "control"
     );
 }
 
@@ -606,39 +790,8 @@ async function seleccionarDispositivo(uid, datos) {
         "Cargando configuración del dispositivo..."
     );
 
-    try {
-        await cargarConfiguracion(uid);
-        await cargarEstadoAdministracion(uid);
-
-        mostrarEstadoConfiguracion(
-            "Configuración del dispositivo cargada.",
-            "activo"
-        );
-    } catch (error) {
-        mostrarEstadoConfiguracion(
-            "No fue posible cargar toda la información."
-        );
-
-        mensajeError(error);
-    }
-
-    escucharDispositivos(familiaActualId);
-}
-
-// =====================================================
-// RUTA DE CONFIGURACIÓN
-// =====================================================
-
-function referenciaConfiguracion(uid) {
-    return doc(
-        db,
-        "familias",
-        familiaActualId,
-        "dispositivos",
-        uid,
-        "configuracion",
-        "control"
-    );
+    await cargarConfiguracion(uid);
+    await cargarEstadoAdministracion(uid);
 }
 
 // =====================================================
@@ -647,47 +800,38 @@ function referenciaConfiguracion(uid) {
 
 async function cargarConfiguracion(uid) {
     const referencia = referenciaConfiguracion(uid);
-
     const resultado = await getDoc(referencia);
 
-    let configuracion;
-
-    if (resultado.exists()) {
-        configuracion = resultado.data();
-    } else {
-        configuracion = obtenerConfiguracionPredeterminada();
-    }
-
-    pintarConfiguracion(configuracion);
-}
-
-// =====================================================
-// MOSTRAR CONFIGURACIÓN EN LA INTERFAZ
-// =====================================================
-
-function pintarConfiguracion(configuracion) {
-    const predeterminada = obtenerConfiguracionPredeterminada();
+    const configuracion = resultado.exists()
+        ? resultado.data()
+        : obtenerConfiguracionPredeterminada();
 
     limiteGeneralMinutos.value =
-        configuracion.limiteDiarioMinutos ??
-        predeterminada.limiteDiarioMinutos;
-
-    const horarios = configuracion.horarios || {};
+        configuracion.limiteDiarioMinutos ?? 120;
 
     for (const dia of DIAS) {
-        const datos = horarios[dia.id] || predeterminada.horarios[dia.id];
+        const horario = configuracion.horarios?.[dia.id] || {
+            activo: true,
+            inicio: dia.inicio,
+            fin: dia.fin,
+            limiteMinutos: 0
+        };
 
-        document.getElementById(`inicio_${dia.id}`).value =
-            datos.inicio || dia.inicio;
+        document.getElementById(
+            `inicio_${dia.id}`
+        ).value = horario.inicio;
 
-        document.getElementById(`fin_${dia.id}`).value =
-            datos.fin || dia.fin;
+        document.getElementById(
+            `fin_${dia.id}`
+        ).value = horario.fin;
 
-        document.getElementById(`limite_${dia.id}`).value =
-            datos.limiteMinutos ?? 0;
+        document.getElementById(
+            `limite_${dia.id}`
+        ).value = horario.limiteMinutos ?? 0;
 
-        document.getElementById(`activo_${dia.id}`).checked =
-            datos.activo !== false;
+        document.getElementById(
+            `activo_${dia.id}`
+        ).checked = horario.activo !== false;
     }
 
     aplicacionesBloqueadas.value = (
@@ -702,6 +846,13 @@ function pintarConfiguracion(configuracion) {
         configuracion.bloqueoTotalSolicitado === true;
 
     actualizarEstadoPestillo();
+
+    mostrarEstadoConfiguracion(
+        resultado.exists()
+            ? "Configuración cargada."
+            : "Este dispositivo todavía no tiene una configuración guardada.",
+        resultado.exists() ? "activo" : ""
+    );
 }
 
 // =====================================================
@@ -877,7 +1028,6 @@ async function guardarConfiguracion() {
         btnGuardarConfiguracion.disabled = false;
     }
 }
-
 // =====================================================
 // PESTILLO DE BLOQUEO TOTAL
 // =====================================================
@@ -1097,6 +1247,39 @@ btnCrearFamilia.addEventListener("click", async () => {
         mensajeError(error);
     } finally {
         btnCrearFamilia.disabled = false;
+    }
+});
+
+// =====================================================
+// ELIMINAR FAMILIA
+// =====================================================
+
+btnEliminarFamilia.addEventListener("click", async () => {
+    const primeraConfirmacion = window.confirm(
+        "¿Estás seguro de eliminar permanentemente esta familia? Se eliminarán sus códigos, configuraciones y vinculaciones."
+    );
+
+    if (!primeraConfirmacion) {
+        return;
+    }
+
+    const segundaConfirmacion = window.confirm(
+        "CONFIRMACIÓN FINAL: esta acción no se puede deshacer. Los dispositivos quedarán sin vincular. ¿Continuar?"
+    );
+
+    if (!segundaConfirmacion) {
+        return;
+    }
+
+    btnEliminarFamilia.disabled = true;
+    ocultarMensaje(mensajeGeneral);
+
+    try {
+        await eliminarFamiliaCompleta();
+    } catch (error) {
+        mensajeError(error);
+    } finally {
+        btnEliminarFamilia.disabled = false;
     }
 });
 
