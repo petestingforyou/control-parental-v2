@@ -11,21 +11,17 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: pages
   cancel-in-progress: true
 
 jobs:
-  publicar:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-
+  preparar:
     runs-on: ubuntu-latest
 
     permissions:
-      actions: read
       contents: read
       pages: write
       id-token: write
@@ -42,6 +38,20 @@ jobs:
         with:
           path: web/panel
 
+  publicar:
+    needs: preparar
+    runs-on: ubuntu-latest
+
+    permissions:
+      pages: write
+      id-token: write
+      actions: read
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
       - name: Publicar sitio
         id: deployment
         uses: actions/deploy-pages@v4
