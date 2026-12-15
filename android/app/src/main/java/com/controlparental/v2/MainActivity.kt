@@ -1,5 +1,6 @@
 package com.controlparental.v2
 
+import android.provider.Settings
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -21,6 +22,18 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 
 class MainActivity : AppCompatActivity() {
+    // IDENTIFICADOR ESTABLE DEL DISPOSITIVO
+
+    private fun obtenerIdentificadorDispositivo(): String {
+        return try {
+            Settings.Secure.getString(
+                contentResolver,
+                Settings.Secure.ANDROID_ID
+            ) ?: ""
+        } catch (e: Exception) {
+            ""
+        }
+    }
 
     // IDENTIDAD VISUAL GOLDEN CAGE
 
@@ -90,73 +103,83 @@ class MainActivity : AppCompatActivity() {
 
     // REGISTRO PRINCIPAL DEL DISPOSITIVO
 
-    private fun registrarDispositivo(uid: String) {
+   
+private fun registrarDispositivo(uid: String) {
 
-        estadoFirebase.text = "Registrando dispositivo..."
+    estadoFirebase.text = "Registrando dispositivo..."
 
-        val firestore = FirebaseFirestore.getInstance()
+    val firestore = FirebaseFirestore.getInstance()
 
-        val referencia = firestore
-            .collection("dispositivos")
-            .document(uid)
+    val referencia = firestore
+        .collection("dispositivos")
+        .document(uid)
 
-        val nombreDispositivo =
-            "${Build.MANUFACTURER} ${Build.MODEL}".trim()
+    val nombreDispositivo =
+        "${Build.MANUFACTURER} ${Build.MODEL}".trim()
 
-        val versionApp = packageManager
-            .getPackageInfo(packageName, 0)
-            .versionName ?: "1.0"
+    val versionApp = packageManager
+        .getPackageInfo(packageName, 0)
+        .versionName ?: "1.0"
 
-        val datos = hashMapOf<String, Any>(
-            "uid" to uid,
-            "nombre" to nombreDispositivo,
-            "plataforma" to "Android",
-            "version" to versionApp
+    val identificadorDispositivo =
+        obtenerIdentificadorDispositivo()
+
+    val datos = hashMapOf<String, Any>(
+        "uid" to uid,
+        "nombre" to nombreDispositivo,
+        "plataforma" to "Android",
+        "version" to versionApp
+    )
+
+    if (identificadorDispositivo.isNotEmpty()) {
+        datos["identificadorDispositivo"] =
+            identificadorDispositivo
+    }
+
+    firestore.runTransaction { transaccion ->
+
+        val documento = transaccion.get(referencia)
+
+        if (documento.exists()) {
+
+            // Conservamos familiaId y los datos de vinculación.
+            transaccion.update(referencia, datos)
+
+        } else {
+
+            datos["familiaId"] = ""
+            datos["estado"] = "sin_vincular"
+            datos["fechaRegistro"] =
+                FieldValue.serverTimestamp()
+
+            transaccion.set(referencia, datos)
+        }
+
+        true
+
+    }.addOnSuccessListener {
+
+        estadoFirebase.text =
+            "Dispositivo registrado en Firebase"
+
+        estadoFirebase.setTextColor(
+            Color.rgb(21, 128, 61)
         )
 
-        firestore.runTransaction { transaccion ->
+        estadoFirebase.background = redondeado(
+            Color.rgb(220, 252, 231), 30
+        )
 
-            val documento = transaccion.get(referencia)
+        comprobarVinculacion(uid)
 
-            if (documento.exists()) {
+    }.addOnFailureListener { error ->
 
-                // Conservamos familiaId y los datos de vinculación.
-                transaccion.update(referencia, datos)
-
-            } else {
-
-                datos["familiaId"] = ""
-                datos["estado"] = "sin_vincular"
-                datos["fechaRegistro"] =
-                    FieldValue.serverTimestamp()
-
-                transaccion.set(referencia, datos)
-            }
-
-            true
-
-        }.addOnSuccessListener {
-
-            estadoFirebase.text =
-                "Dispositivo registrado en Firebase"
-
-            estadoFirebase.setTextColor(
-                Color.rgb(21, 128, 61)
-            )
-
-            estadoFirebase.background = redondeado(
-                Color.rgb(220, 252, 231), 30
-            )
-
-            comprobarVinculacion(uid)
-
-        }.addOnFailureListener { error ->
-
-            mostrarErrorFirebase(
-                "Error al registrar: ${error.localizedMessage}"
-            )
-        }
+        mostrarErrorFirebase(
+            "Error al registrar: ${error.localizedMessage}"
+        )
     }
+}
+
 
     // COMPROBAR SI EL DISPOSITIVO YA ESTA VINCULADO
 
@@ -385,101 +408,111 @@ class MainActivity : AppCompatActivity() {
 
     // REGISTRO Y CONSUMO DEL CODIGO EN UNA SOLA OPERACION
 
-    private fun ejecutarVinculacion(
-        uid: String,
-        alias: String,
-        codigo: String,
-        familiaId: String
-    ) {
+    
+private fun ejecutarVinculacion(
+    uid: String,
+    alias: String,
+    codigo: String,
+    familiaId: String
+) {
 
-        val firestore = FirebaseFirestore.getInstance()
+    val firestore = FirebaseFirestore.getInstance()
 
-        val referenciaDispositivo = firestore
-            .collection("familias")
-            .document(familiaId)
-            .collection("dispositivos")
-            .document(uid)
+    val referenciaDispositivo = firestore
+        .collection("familias")
+        .document(familiaId)
+        .collection("dispositivos")
+        .document(uid)
 
-        val referenciaCodigo = firestore
-            .collection("familias")
-            .document(familiaId)
-            .collection("codigosVinculacion")
-            .document(codigo)
+    val referenciaCodigo = firestore
+        .collection("familias")
+        .document(familiaId)
+        .collection("codigosVinculacion")
+        .document(codigo)
 
-        val referenciaPrincipal = firestore
-            .collection("dispositivos")
-            .document(uid)
+    val referenciaPrincipal = firestore
+        .collection("dispositivos")
+        .document(uid)
 
-        val nombre = Build.MODEL
-        val fabricante = Build.MANUFACTURER
+    val nombre = Build.MODEL
+    val fabricante = Build.MANUFACTURER
 
-        val lote = firestore.batch()
+    val identificadorDispositivo =
+        obtenerIdentificadorDispositivo()
 
-        // Documento visible para el panel web.
+    val lote = firestore.batch()
 
-        val datosDispositivo = hashMapOf<String, Any>(
-            "uid" to uid,
-            "modelo" to nombre,
-            "fabricante" to fabricante,
-            "plataforma" to "Android",
-            "codigoVinculacion" to codigo,
-            "aliasFamilia" to alias,
-            "vinculadoEn" to FieldValue.serverTimestamp()
-        )
+    // Documento visible para el panel web.
 
-        lote.set(
-            referenciaDispositivo,
-            datosDispositivo
-        )
+    val datosDispositivo = hashMapOf<String, Any>(
+        "uid" to uid,
+        "modelo" to nombre,
+        "fabricante" to fabricante,
+        "plataforma" to "Android",
+        "codigoVinculacion" to codigo,
+        "aliasFamilia" to alias,
+        "vinculadoEn" to FieldValue.serverTimestamp()
+    )
 
-        // Consumir el código temporal.
-
-        lote.update(
-            referenciaCodigo,
-            mapOf(
-                "estado" to "consumido",
-                "usadoPor" to uid,
-                "consumidoEn" to FieldValue.serverTimestamp()
-            )
-        )
-
-        // Actualizar el registro principal sin perder sus datos.
-
-        lote.set(
-            referenciaPrincipal,
-            mapOf(
-                "familiaId" to familiaId,
-                "aliasFamilia" to alias,
-                "estado" to "vinculado",
-                "codigoVinculacion" to codigo,
-                "vinculadoEn" to FieldValue.serverTimestamp()
-            ),
-            SetOptions.merge()
-        )
-
-        estadoVinculacion.text =
-            "Finalizando vinculación..."
-
-        lote.commit()
-            .addOnSuccessListener {
-
-                actualizarEstadoVinculacion(true, alias)
-
-                campoAlias.isEnabled = false
-                campoCodigo.isEnabled = false
-
-                estadoVinculacion.text =
-                    "Dispositivo vinculado correctamente."
-
-            }
-            .addOnFailureListener { error ->
-
-                finalizarVinculacion(
-                    "No se pudo completar la vinculación: " +
-                        (error.localizedMessage ?: "Error desconocido")
-                )
-            }
+    if (identificadorDispositivo.isNotEmpty()) {
+        datosDispositivo["identificadorDispositivo"] =
+            identificadorDispositivo
     }
+
+    lote.set(
+        referenciaDispositivo,
+        datosDispositivo
+    )
+
+    // Consumir el código temporal.
+
+    lote.update(
+        referenciaCodigo,
+        mapOf(
+            "estado" to "consumido",
+            "usadoPor" to uid,
+            "consumidoEn" to FieldValue.serverTimestamp()
+        )
+    )
+
+    // Actualizar el registro principal sin perder sus datos.
+
+    lote.set(
+        referenciaPrincipal,
+        mapOf(
+            "familiaId" to familiaId,
+            "aliasFamilia" to alias,
+            "estado" to "vinculado",
+            "codigoVinculacion" to codigo,
+            "vinculadoEn" to FieldValue.serverTimestamp()
+        ),
+        SetOptions.merge()
+    )
+
+    estadoVinculacion.text =
+        "Finalizando vinculación..."
+
+    lote.commit()
+        .addOnSuccessListener {
+
+            actualizarEstadoVinculacion(true, alias)
+
+            campoAlias.isEnabled = false
+            campoCodigo.isEnabled = false
+
+            estadoVinculacion.text =
+                "Dispositivo vinculado correctamente."
+
+        }
+        .addOnFailureListener { error ->
+
+            finalizarVinculacion(
+                "No se pudo completar la vinculación: " +
+                    (error.localizedMessage ?: "Error desconocido")
+            )
+        }
+}
+
 
     private fun finalizarVinculacion(mensaje: String) {
 
