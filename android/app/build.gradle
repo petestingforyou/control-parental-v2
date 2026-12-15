@@ -1,3 +1,4 @@
+
 plugins {
     id 'com.android.application'
     id 'org.jetbrains.kotlin.android'
@@ -14,6 +15,21 @@ android {
         targetSdk 36
         versionCode 1
         versionName '1.0'
+    }
+
+    signingConfigs {
+        goldenCage {
+            storeFile rootProject.file('goldencage.jks')
+            storePassword System.getenv('GOLDEN_CAGE_KEYSTORE_PASSWORD')
+            keyAlias System.getenv('GOLDEN_CAGE_KEY_ALIAS')
+            keyPassword System.getenv('GOLDEN_CAGE_KEY_PASSWORD')
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.goldenCage
+        }
     }
 
     compileOptions {

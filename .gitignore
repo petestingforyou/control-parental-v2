@@ -1,0 +1,9 @@
+# Claves privadas Golden Cage
+goldencage.jks
+goldencage-base64.txt
+goldencage-base64-limpio.txt
+
+# Archivos Android
+.gradle/
+**/build/
+local.properties
