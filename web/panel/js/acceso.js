@@ -154,6 +154,24 @@ function generarCodigo() {
 }
 
 // =====================================================
+// FECHA DE VINCULACIÓN
+// =====================================================
+
+function obtenerFechaVinculacion(datos) {
+    const fecha = datos?.vinculadoEn;
+
+    if (fecha && typeof fecha.toMillis === "function") {
+        return fecha.toMillis();
+    }
+
+    if (fecha instanceof Date) {
+        return fecha.getTime();
+    }
+
+    return null;
+}
+
+// =====================================================
 // CONFIGURACIÓN PREDETERMINADA
 // =====================================================
 
@@ -381,7 +399,7 @@ async function cargarFamilia(uid) {
 }
 
 // =====================================================
-// ESCUCHAR DISPOSITIVOS
+// ESCUCHAR DISPOSITIVOS Y DETECTAR DUPLICADOS
 // =====================================================
 
 function escucharDispositivos(uid) {
@@ -415,12 +433,71 @@ function escucharDispositivos(uid) {
                 return;
             }
 
+            // Agrupar dispositivos por identificador físico.
+
+            const gruposPorIdentificador = new Map();
+
+            for (const documento of resultado.docs) {
+                const datos = documento.data();
+
+                const identificador =
+                    typeof datos.identificadorDispositivo === "string"
+                        ? datos.identificadorDispositivo.trim()
+                        : "";
+
+                if (!identificador) {
+                    continue;
+                }
+
+                if (!gruposPorIdentificador.has(identificador)) {
+                    gruposPorIdentificador.set(identificador, []);
+                }
+
+                gruposPorIdentificador
+                    .get(identificador)
+                    .push({
+                        uid: documento.id,
+                        datos
+                    });
+            }
+
+            // Identificar grupos que tienen más de un UID.
+
+            const duplicados = new Map();
+
+            for (const [identificador, dispositivos] of gruposPorIdentificador) {
+                if (dispositivos.length > 1) {
+                    const fechas = dispositivos
+                        .map(item => obtenerFechaVinculacion(item.datos))
+                        .filter(fecha => Number.isFinite(fecha));
+
+                    const fechaMasReciente = fechas.length > 0
+                        ? Math.max(...fechas)
+                        : null;
+
+                    duplicados.set(identificador, {
+                        cantidad: dispositivos.length,
+                        fechaMasReciente
+                    });
+                }
+            }
+
+            if (duplicados.size > 0) {
+                const avisoDuplicados = document.createElement("p");
+                avisoDuplicados.className = "nota";
+                avisoDuplicados.textContent =
+                    "Atención: se detectaron posibles vínculos duplicados. Revisa los avisos de los dispositivos.";
+
+                listaDispositivos.appendChild(avisoDuplicados);
+            }
+
             let dispositivoSeleccionadoExiste = false;
 
             resultado.forEach((documento) => {
                 const datos = documento.data();
+                const uidDispositivo = documento.id;
 
-                if (documento.id === dispositivoSeleccionadoId) {
+                if (uidDispositivo === dispositivoSeleccionadoId) {
                     dispositivoSeleccionadoExiste = true;
                 }
 
@@ -442,22 +519,91 @@ function escucharDispositivos(uid) {
 
                 uidElemento.className = "nota";
                 uidElemento.textContent =
-                    "ID: " + documento.id;
+                    "ID: " + uidDispositivo;
+
+                elemento.appendChild(nombre);
+                elemento.appendChild(detalle);
+                elemento.appendChild(uidElemento);
+
+                // Mostrar aviso cuando el identificador está repetido.
+
+                const identificador =
+                    typeof datos.identificadorDispositivo === "string"
+                        ? datos.identificadorDispositivo.trim()
+                        : "";
+
+                const grupoDuplicado = identificador
+                    ? duplicados.get(identificador)
+                    : null;
+
+                if (grupoDuplicado) {
+                    const aviso = document.createElement("p");
+                    aviso.className = "nota";
+                    aviso.textContent =
+                        "Posible duplicado: este teléfono comparte su identificador con otro vínculo de esta familia.";
+
+                    elemento.appendChild(aviso);
+
+                    const fechaDispositivo =
+                        obtenerFechaVinculacion(datos);
+
+                    const puedeRetirar =
+                        Number.isFinite(fechaDispositivo) &&
+                        Number.isFinite(grupoDuplicado.fechaMasReciente) &&
+                        fechaDispositivo < grupoDuplicado.fechaMasReciente;
+
+                    if (puedeRetirar) {
+                        const botonRetirar = document.createElement("button");
+
+                        botonRetirar.type = "button";
+                        botonRetirar.textContent =
+                            "Retirar vínculo anterior";
+                        botonRetirar.className = "boton-peligro";
+
+                        botonRetirar.addEventListener("click", async () => {
+                            const confirmar = window.confirm(
+                                "Este registro tiene una fecha de vinculación anterior a otro registro con el mismo identificador de teléfono.\n\nSe eliminarán el vínculo familiar, su configuración y su estado administrativo. El registro principal de Firebase se conservará.\n\n¿Deseas retirar este vínculo anterior?"
+                            );
+
+                            if (!confirmar) {
+                                return;
+                            }
+
+                            botonRetirar.disabled = true;
+
+                            try {
+                                await desvincularDispositivo(uidDispositivo);
+                            } catch (error) {
+                                mensajeError(error);
+                                botonRetirar.disabled = false;
+                            }
+                        });
+
+                        elemento.appendChild(botonRetirar);
+                    } else {
+                        const notaFecha = document.createElement("p");
+                        notaFecha.className = "nota";
+                        notaFecha.textContent =
+                            "No se puede determinar con seguridad que este sea el vínculo anterior. No se ofrece su eliminación automática.";
+
+                        elemento.appendChild(notaFecha);
+                    }
+                }
 
                 const boton = document.createElement("button");
 
                 boton.type = "button";
                 boton.textContent =
-                    documento.id === dispositivoSeleccionadoId
+                    uidDispositivo === dispositivoSeleccionadoId
                         ? "Dispositivo seleccionado"
                         : "Administrar dispositivo";
 
                 boton.disabled =
-                    documento.id === dispositivoSeleccionadoId;
+                    uidDispositivo === dispositivoSeleccionadoId;
 
                 boton.addEventListener("click", () => {
                     seleccionarDispositivo(
-                        documento.id,
+                        uidDispositivo,
                         datos
                     );
                 });
@@ -480,7 +626,7 @@ function escucharDispositivos(uid) {
                     botonDesvincular.disabled = true;
 
                     try {
-                        await desvincularDispositivo(documento.id);
+                        await desvincularDispositivo(uidDispositivo);
                     } catch (error) {
                         mensajeError(error);
                     } finally {
@@ -488,9 +634,6 @@ function escucharDispositivos(uid) {
                     }
                 });
 
-                elemento.appendChild(nombre);
-                elemento.appendChild(detalle);
-                elemento.appendChild(uidElemento);
                 elemento.appendChild(boton);
                 elemento.appendChild(botonDesvincular);
 
@@ -510,6 +653,7 @@ function escucharDispositivos(uid) {
         }
     );
 }
+
 // =====================================================
 // DESVINCULAR DISPOSITIVO
 // =====================================================
@@ -615,10 +759,6 @@ async function eliminarFamiliaCompleta() {
     const dispositivos = resultadoDispositivos.docs;
     const codigos = resultadoCodigos.docs;
 
-    // Cada dispositivo necesita cuatro escrituras.
-    // Se procesan 100 dispositivos por lote para no superar
-    // el máximo de 500 operaciones de Firestore.
-
     const TAMANO_LOTE_DISPOSITIVOS = 100;
 
     for (
@@ -686,8 +826,6 @@ async function eliminarFamiliaCompleta() {
         await lote.commit();
     }
 
-    // Eliminar los códigos de vinculación por lotes.
-
     const TAMANO_LOTE_CODIGOS = 450;
 
     for (
@@ -709,9 +847,6 @@ async function eliminarFamiliaCompleta() {
         await lote.commit();
     }
 
-    // El alias se elimina mientras todavía existe el documento
-    // de familia, porque las reglas verifican al propietario.
-
     if (alias) {
         const referenciaAlias = doc(
             db,
@@ -723,10 +858,6 @@ async function eliminarFamiliaCompleta() {
         loteAlias.delete(referenciaAlias);
         await loteAlias.commit();
     }
-
-    // La familia se elimina al final.
-    // Así las reglas pueden verificar al propietario durante
-    // toda la limpieza de sus documentos asociados.
 
     const loteFinal = writeBatch(db);
     loteFinal.delete(referenciaFamilia);
@@ -1028,6 +1159,7 @@ async function guardarConfiguracion() {
         btnGuardarConfiguracion.disabled = false;
     }
 }
+
 // =====================================================
 // PESTILLO DE BLOQUEO TOTAL
 // =====================================================
