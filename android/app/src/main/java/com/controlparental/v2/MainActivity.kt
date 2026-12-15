@@ -1,3 +1,4 @@
+
 package com.controlparental.v2
 
 import android.provider.Settings
@@ -19,9 +20,11 @@ import androidx.appcompat.app.AppCompatActivity
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.SetOptions
 
 class MainActivity : AppCompatActivity() {
+
     // IDENTIFICADOR ESTABLE DEL DISPOSITIVO
 
     private fun obtenerIdentificadorDispositivo(): String {
@@ -49,6 +52,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var campoAlias: EditText
     private lateinit var campoCodigo: EditText
     private lateinit var botonVincular: Button
+    private lateinit var botonRecuperar: Button
+
+    private var escuchaRecuperacion: ListenerRegistration? = null
+    private var procesandoRecuperacion = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -62,7 +69,17 @@ class MainActivity : AppCompatActivity() {
             vincularDispositivo()
         }
 
+        botonRecuperar.setOnClickListener {
+            solicitarRecuperacion()
+        }
+
         iniciarAutenticacion()
+    }
+
+    override fun onDestroy() {
+        escuchaRecuperacion?.remove()
+        escuchaRecuperacion = null
+        super.onDestroy()
     }
 
     // AUTENTICACION FIREBASE
@@ -103,83 +120,82 @@ class MainActivity : AppCompatActivity() {
 
     // REGISTRO PRINCIPAL DEL DISPOSITIVO
 
-   
-private fun registrarDispositivo(uid: String) {
+    private fun registrarDispositivo(uid: String) {
 
-    estadoFirebase.text = "Registrando dispositivo..."
+        estadoFirebase.text = "Registrando dispositivo..."
 
-    val firestore = FirebaseFirestore.getInstance()
+        val firestore = FirebaseFirestore.getInstance()
 
-    val referencia = firestore
-        .collection("dispositivos")
-        .document(uid)
+        val referencia = firestore
+            .collection("dispositivos")
+            .document(uid)
 
-    val nombreDispositivo =
-        "${Build.MANUFACTURER} ${Build.MODEL}".trim()
+        val nombreDispositivo =
+            "${Build.MANUFACTURER} ${Build.MODEL}".trim()
 
-    val versionApp = packageManager
-        .getPackageInfo(packageName, 0)
-        .versionName ?: "1.0"
+        val versionApp = packageManager
+            .getPackageInfo(packageName, 0)
+            .versionName ?: "1.0"
 
-    val identificadorDispositivo =
-        obtenerIdentificadorDispositivo()
+        val identificadorDispositivo =
+            obtenerIdentificadorDispositivo()
 
-    val datos = hashMapOf<String, Any>(
-        "uid" to uid,
-        "nombre" to nombreDispositivo,
-        "plataforma" to "Android",
-        "version" to versionApp
-    )
+        val datos = hashMapOf<String, Any>(
+            "uid" to uid,
+            "nombre" to nombreDispositivo,
+            "plataforma" to "Android",
+            "version" to versionApp
+        )
 
-    if (identificadorDispositivo.isNotEmpty()) {
-        datos["identificadorDispositivo"] =
-            identificadorDispositivo
-    }
-
-    firestore.runTransaction { transaccion ->
-
-        val documento = transaccion.get(referencia)
-
-        if (documento.exists()) {
-
-            // Conservamos familiaId y los datos de vinculación.
-            transaccion.update(referencia, datos)
-
-        } else {
-
-            datos["familiaId"] = ""
-            datos["estado"] = "sin_vincular"
-            datos["fechaRegistro"] =
-                FieldValue.serverTimestamp()
-
-            transaccion.set(referencia, datos)
+        if (identificadorDispositivo.isNotEmpty()) {
+            datos["identificadorDispositivo"] =
+                identificadorDispositivo
         }
 
-        true
+        firestore.runTransaction { transaccion ->
 
-    }.addOnSuccessListener {
+            val documento = transaccion.get(referencia)
 
-        estadoFirebase.text =
-            "Dispositivo registrado en Firebase"
+            if (documento.exists()) {
 
-        estadoFirebase.setTextColor(
-            Color.rgb(21, 128, 61)
-        )
+                transaccion.update(referencia, datos)
 
-        estadoFirebase.background = redondeado(
-            Color.rgb(220, 252, 231), 30
-        )
+            } else {
 
-        comprobarVinculacion(uid)
+                datos["familiaId"] = ""
+                datos["estado"] = "sin_vincular"
+                datos["fechaRegistro"] =
+                    FieldValue.serverTimestamp()
 
-    }.addOnFailureListener { error ->
+                transaccion.set(referencia, datos)
+            }
 
-        mostrarErrorFirebase(
-            "Error al registrar: ${error.localizedMessage}"
-        )
+            true
+
+        }.addOnSuccessListener {
+
+            estadoFirebase.text =
+                "Dispositivo registrado en Firebase"
+
+            estadoFirebase.setTextColor(
+                Color.rgb(21, 128, 61)
+            )
+
+            estadoFirebase.background = redondeado(
+                Color.rgb(220, 252, 231), 30
+            )
+
+            comprobarVinculacion(uid)
+
+            escucharSolicitudRecuperacion(uid)
+
+        }.addOnFailureListener { error ->
+
+            mostrarErrorFirebase(
+                "Error al registrar: ${error.localizedMessage}"
+            )
+        }
     }
-}
-
 
     // COMPROBAR SI EL DISPOSITIVO YA ESTA VINCULADO
 
@@ -218,7 +234,7 @@ private fun registrarDispositivo(uid: String) {
             }
     }
 
-    // VINCULACION FAMILIAR
+    // VINCULACION FAMILIAR MEDIANTE CODIGO
 
     private fun vincularDispositivo() {
 
@@ -236,7 +252,6 @@ private fun registrarDispositivo(uid: String) {
         ) {
             campoAlias.error =
                 "Introduce un alias FAM válido."
-
             return
         }
 
@@ -246,7 +261,6 @@ private fun registrarDispositivo(uid: String) {
         ) {
             campoCodigo.error =
                 "El código debe tener 10 caracteres."
-
             return
         }
 
@@ -259,13 +273,13 @@ private fun registrarDispositivo(uid: String) {
         }
 
         botonVincular.isEnabled = false
+        botonRecuperar.isEnabled = false
+
         estadoVinculacion.text =
             "Comprobando código de vinculación..."
 
         val uid = usuario.uid
         val firestore = FirebaseFirestore.getInstance()
-
-        // 1. Buscar el alias de la familia.
 
         val referenciaAlias = firestore
             .collection("familiasAlias")
@@ -290,8 +304,6 @@ private fun registrarDispositivo(uid: String) {
                     )
                     return@addOnSuccessListener
                 }
-
-                // 2. Comprobar que el dispositivo no esté vinculado.
 
                 val referenciaPrincipal = firestore
                     .collection("dispositivos")
@@ -318,8 +330,6 @@ private fun registrarDispositivo(uid: String) {
 
                             return@addOnSuccessListener
                         }
-
-                        // 3. Consultar el código temporal.
 
                         val referenciaCodigo = firestore
                             .collection("familias")
@@ -375,8 +385,6 @@ private fun registrarDispositivo(uid: String) {
                                     return@addOnSuccessListener
                                 }
 
-                                // 4. Preparar la vinculación atómica.
-
                                 ejecutarVinculacion(
                                     uid,
                                     alias,
@@ -408,116 +416,563 @@ private fun registrarDispositivo(uid: String) {
 
     // REGISTRO Y CONSUMO DEL CODIGO EN UNA SOLA OPERACION
 
-    
-private fun ejecutarVinculacion(
-    uid: String,
-    alias: String,
-    codigo: String,
-    familiaId: String
-) {
+    private fun ejecutarVinculacion(
+        uid: String,
+        alias: String,
+        codigo: String,
+        familiaId: String
+    ) {
 
-    val firestore = FirebaseFirestore.getInstance()
+        val firestore = FirebaseFirestore.getInstance()
 
-    val referenciaDispositivo = firestore
-        .collection("familias")
-        .document(familiaId)
-        .collection("dispositivos")
-        .document(uid)
+        val referenciaDispositivo = firestore
+            .collection("familias")
+            .document(familiaId)
+            .collection("dispositivos")
+            .document(uid)
 
-    val referenciaCodigo = firestore
-        .collection("familias")
-        .document(familiaId)
-        .collection("codigosVinculacion")
-        .document(codigo)
+        val referenciaCodigo = firestore
+            .collection("familias")
+            .document(familiaId)
+            .collection("codigosVinculacion")
+            .document(codigo)
 
-    val referenciaPrincipal = firestore
-        .collection("dispositivos")
-        .document(uid)
+        val referenciaPrincipal = firestore
+            .collection("dispositivos")
+            .document(uid)
 
-    val nombre = Build.MODEL
-    val fabricante = Build.MANUFACTURER
+        val identificadorDispositivo =
+            obtenerIdentificadorDispositivo()
 
-    val identificadorDispositivo =
-        obtenerIdentificadorDispositivo()
+        val lote = firestore.batch()
 
-    val lote = firestore.batch()
+        val datosDispositivo = hashMapOf<String, Any>(
+            "uid" to uid,
+            "modelo" to Build.MODEL,
+            "fabricante" to Build.MANUFACTURER,
+            "plataforma" to "Android",
+            "codigoVinculacion" to codigo,
+            "aliasFamilia" to alias,
+            "vinculadoEn" to FieldValue.serverTimestamp()
+        )
 
-    // Documento visible para el panel web.
+        if (identificadorDispositivo.isNotEmpty()) {
+            datosDispositivo["identificadorDispositivo"] =
+                identificadorDispositivo
+        }
 
-    val datosDispositivo = hashMapOf<String, Any>(
-        "uid" to uid,
-        "modelo" to nombre,
-        "fabricante" to fabricante,
-        "plataforma" to "Android",
-        "codigoVinculacion" to codigo,
-        "aliasFamilia" to alias,
-        "vinculadoEn" to FieldValue.serverTimestamp()
-    )
+        lote.set(
+            referenciaDispositivo,
+            datosDispositivo
+        )
 
-    if (identificadorDispositivo.isNotEmpty()) {
-        datosDispositivo["identificadorDispositivo"] =
-            identificadorDispositivo
+        lote.update(
+            referenciaCodigo,
+            mapOf(
+                "estado" to "consumido",
+                "usadoPor" to uid,
+                "consumidoEn" to FieldValue.serverTimestamp()
+            )
+        )
+
+        lote.set(
+            referenciaPrincipal,
+            mapOf(
+                "familiaId" to familiaId,
+                "aliasFamilia" to alias,
+                "estado" to "vinculado",
+                "codigoVinculacion" to codigo,
+                "vinculadoEn" to FieldValue.serverTimestamp()
+            ),
+            SetOptions.merge()
+        )
+
+        estadoVinculacion.text =
+            "Finalizando vinculación..."
+
+        lote.commit()
+            .addOnSuccessListener {
+
+                escuchaRecuperacion?.remove()
+                escuchaRecuperacion = null
+
+                actualizarEstadoVinculacion(true, alias)
+
+                campoAlias.isEnabled = false
+                campoCodigo.isEnabled = false
+
+                estadoVinculacion.text =
+                    "Dispositivo vinculado correctamente."
+            }
+            .addOnFailureListener { error ->
+
+                finalizarVinculacion(
+                    "No se pudo completar la vinculación: " +
+                        (error.localizedMessage ?: "Error desconocido")
+                )
+            }
     }
 
-    lote.set(
-        referenciaDispositivo,
-        datosDispositivo
-    )
+    // SOLICITAR RECUPERACION DEL VINCULO
 
-    // Consumir el código temporal.
+    private fun solicitarRecuperacion() {
 
-    lote.update(
-        referenciaCodigo,
-        mapOf(
-            "estado" to "consumido",
-            "usadoPor" to uid,
-            "consumidoEn" to FieldValue.serverTimestamp()
-        )
-    )
+        val alias = campoAlias.text.toString()
+            .trim()
+            .uppercase()
 
-    // Actualizar el registro principal sin perder sus datos.
+        if (!alias.matches(
+                Regex("FAM-[A-HJ-NP-Z2-9]{6}")
+            )
+        ) {
+            campoAlias.error =
+                "Introduce un alias FAM válido."
+            return
+        }
 
-    lote.set(
-        referenciaPrincipal,
-        mapOf(
-            "familiaId" to familiaId,
-            "aliasFamilia" to alias,
-            "estado" to "vinculado",
-            "codigoVinculacion" to codigo,
-            "vinculadoEn" to FieldValue.serverTimestamp()
-        ),
-        SetOptions.merge()
-    )
+        val usuario = FirebaseAuth.getInstance().currentUser
 
-    estadoVinculacion.text =
-        "Finalizando vinculación..."
+        if (usuario == null) {
+            estadoVinculacion.text =
+                "No hay una sesión de dispositivo activa."
+            return
+        }
 
-    lote.commit()
-        .addOnSuccessListener {
+        val identificador =
+            obtenerIdentificadorDispositivo()
 
-            actualizarEstadoVinculacion(true, alias)
+        if (identificador.isBlank()) {
+            estadoVinculacion.text =
+                "No se pudo obtener el identificador del teléfono."
+            return
+        }
 
-            campoAlias.isEnabled = false
-            campoCodigo.isEnabled = false
+        botonVincular.isEnabled = false
+        botonRecuperar.isEnabled = false
+
+        estadoVinculacion.text =
+            "Buscando la familia..."
+
+        val firestore = FirebaseFirestore.getInstance()
+        val uid = usuario.uid
+
+        firestore.collection("familiasAlias")
+            .document(alias)
+            .get()
+            .addOnSuccessListener { documentoAlias ->
+
+                if (!documentoAlias.exists()) {
+                    finalizarVinculacion(
+                        "El alias familiar no existe."
+                    )
+                    return@addOnSuccessListener
+                }
+
+                val familiaId =
+                    documentoAlias.getString("familiaId")
+
+                if (familiaId.isNullOrBlank()) {
+                    finalizarVinculacion(
+                        "El alias no tiene una familia asociada."
+                    )
+                    return@addOnSuccessListener
+                }
+
+                val referenciaPrincipal = firestore
+                    .collection("dispositivos")
+                    .document(uid)
+
+                referenciaPrincipal.get()
+                    .addOnSuccessListener { documentoPrincipal ->
+
+                        val familiaActual =
+                            documentoPrincipal.getString("familiaId") ?: ""
+
+                        if (familiaActual.isNotBlank()) {
+                            actualizarEstadoVinculacion(
+                                true,
+                                documentoPrincipal.getString(
+                                    "aliasFamilia"
+                                ) ?: familiaActual
+                            )
+                            return@addOnSuccessListener
+                        }
+
+                        val referenciaSolicitud = firestore
+                            .collection("familias")
+                            .document(familiaId)
+                            .collection("solicitudesRecuperacion")
+                            .document(uid)
+
+                        referenciaSolicitud.get()
+                            .addOnSuccessListener { solicitudExistente ->
+
+                                if (solicitudExistente.exists()) {
+
+                                    escucharSolicitudRecuperacion(uid)
+
+                                    estadoVinculacion.text =
+                                        "Ya existe una solicitud. " +
+                                        "Esperando respuesta del responsable."
+
+                                    botonRecuperar.isEnabled = true
+                                    return@addOnSuccessListener
+                                }
+
+                                val datosSolicitud =
+                                    hashMapOf<String, Any>(
+                                        "uid" to uid,
+                                        "aliasFamilia" to alias,
+                                        "identificadorDispositivo" to identificador,
+                                        "modelo" to Build.MODEL,
+                                        "fabricante" to Build.MANUFACTURER,
+                                        "plataforma" to "Android",
+                                        "estado" to "pendiente",
+                                        "solicitadoEn" to
+                                            FieldValue.serverTimestamp()
+                                    )
+
+                                referenciaSolicitud.set(datosSolicitud)
+                                    .addOnSuccessListener {
+
+                                        estadoVinculacion.text =
+                                            "Solicitud enviada. " +
+                                            "Espera la autorización en el panel familiar."
+
+                                        escucharSolicitudRecuperacion(uid)
+                                    }
+                                    .addOnFailureListener { error ->
+                                        finalizarVinculacion(
+                                            "No se pudo enviar la solicitud: " +
+                                                (error.localizedMessage ?: "")
+                                        )
+                                    }
+                            }
+                            .addOnFailureListener { error ->
+                                finalizarVinculacion(
+                                    "No se pudo consultar la solicitud: " +
+                                        (error.localizedMessage ?: "")
+                                )
+                            }
+                    }
+                    .addOnFailureListener { error ->
+                        finalizarVinculacion(
+                            "No se pudo comprobar el dispositivo: " +
+                                (error.localizedMessage ?: "")
+                        )
+                    }
+            }
+            .addOnFailureListener { error ->
+                finalizarVinculacion(
+                    "No se pudo consultar la familia: " +
+                        (error.localizedMessage ?: "")
+                )
+            }
+    }
+
+    // ESCUCHAR LA RESPUESTA DEL PANEL FAMILIAR
+
+    private fun escucharSolicitudRecuperacion(uid: String) {
+
+        escuchaRecuperacion?.remove()
+        escuchaRecuperacion = null
+
+        val firestore = FirebaseFirestore.getInstance()
+
+        val referenciaPrincipal = firestore
+            .collection("dispositivos")
+            .document(uid)
+
+        referenciaPrincipal.get()
+            .addOnSuccessListener { documentoPrincipal ->
+
+                val familiaActual =
+                    documentoPrincipal.getString("familiaId") ?: ""
+
+                if (familiaActual.isNotBlank()) {
+                    return@addOnSuccessListener
+                }
+
+                val alias =
+                    campoAlias.text.toString()
+                        .trim()
+                        .uppercase()
+
+                if (alias.isBlank()) {
+                    return@addOnSuccessListener
+                }
+
+                firestore.collection("familiasAlias")
+                    .document(alias)
+                    .get()
+                    .addOnSuccessListener { documentoAlias ->
+
+                        val familiaId =
+                            documentoAlias.getString("familiaId")
+
+                        if (familiaId.isNullOrBlank()) {
+                            return@addOnSuccessListener
+                        }
+
+                        val referenciaSolicitud = firestore
+                            .collection("familias")
+                            .document(familiaId)
+                            .collection("solicitudesRecuperacion")
+                            .document(uid)
+
+                        escuchaRecuperacion =
+                            referenciaSolicitud.addSnapshotListener { solicitud, error ->
+
+                                if (error != null || solicitud == null ||
+                                    !solicitud.exists()
+                                ) {
+                                    return@addSnapshotListener
+                                }
+
+                                when (
+                                    solicitud.getString("estado") ?: ""
+                                ) {
+
+                                    "pendiente" -> {
+
+                                        estadoVinculacion.text =
+                                            "Solicitud enviada. " +
+                                            "Esperando autorización del responsable."
+
+                                        botonVincular.isEnabled = false
+                                        botonRecuperar.isEnabled = true
+                                    }
+
+                                    "rechazado" -> {
+
+                                        estadoVinculacion.text =
+                                            "La solicitud fue rechazada por el responsable."
+
+                                        botonVincular.isEnabled = true
+                                        botonRecuperar.isEnabled = true
+                                    }
+
+                                    "aprobado" -> {
+
+                                        if (!procesandoRecuperacion) {
+                                            procesandoRecuperacion = true
+
+                                            completarRecuperacion(
+                                                uid,
+                                                familiaId,
+                                                alias,
+                                                solicitud.getString(
+                                                    "identificadorDispositivo"
+                                                ) ?: ""
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                    }
+            }
+    }
+
+    // COMPLETAR RECUPERACION DESPUES DE LA APROBACION
+
+    private fun completarRecuperacion(
+        uid: String,
+        familiaId: String,
+        alias: String,
+        identificadorSolicitud: String
+    ) {
+
+        val identificadorActual =
+            obtenerIdentificadorDispositivo()
+
+        if (
+            identificadorActual.isBlank() ||
+            identificadorActual != identificadorSolicitud
+        ) {
+            procesandoRecuperacion = false
 
             estadoVinculacion.text =
-                "Dispositivo vinculado correctamente."
+                "El identificador del teléfono no coincide con la solicitud."
 
+            return
         }
-        .addOnFailureListener { error ->
 
-            finalizarVinculacion(
-                "No se pudo completar la vinculación: " +
-                    (error.localizedMessage ?: "Error desconocido")
-            )
-        }
-}
+        val firestore = FirebaseFirestore.getInstance()
 
+        val referenciaSolicitud = firestore
+            .collection("familias")
+            .document(familiaId)
+            .collection("solicitudesRecuperacion")
+            .document(uid)
+
+        referenciaSolicitud.get()
+            .addOnSuccessListener { solicitud ->
+
+                if (!solicitud.exists() ||
+                    solicitud.getString("estado") != "aprobado"
+                ) {
+                    procesandoRecuperacion = false
+                    return@addOnSuccessListener
+                }
+
+                val uidAnterior =
+                    solicitud.getString("dispositivoAnteriorUid")
+
+                if (uidAnterior.isNullOrBlank()) {
+                    procesandoRecuperacion = false
+
+                    estadoVinculacion.text =
+                        "La aprobación no contiene el dispositivo anterior."
+
+                    return@addOnSuccessListener
+                }
+
+                val referenciaDispositivoAnterior = firestore
+                    .collection("familias")
+                    .document(familiaId)
+                    .collection("dispositivos")
+                    .document(uidAnterior)
+
+                referenciaDispositivoAnterior.get()
+                    .addOnSuccessListener { anterior ->
+
+                        if (!anterior.exists()) {
+                            procesandoRecuperacion = false
+
+                            estadoVinculacion.text =
+                                "No se encontró el dispositivo anterior."
+
+                            return@addOnSuccessListener
+                        }
+
+                        val identificadorAnterior =
+                            anterior.getString("identificadorDispositivo") ?: ""
+
+                        if (identificadorAnterior != identificadorActual) {
+                            procesandoRecuperacion = false
+
+                            estadoVinculacion.text =
+                                "El dispositivo anterior no coincide."
+
+                            return@addOnSuccessListener
+                        }
+
+                        ejecutarRecuperacion(
+                            uid,
+                            familiaId,
+                            alias
+                        )
+                    }
+                    .addOnFailureListener { error ->
+
+                        procesandoRecuperacion = false
+
+                        estadoVinculacion.text =
+                            "No se pudo comprobar el dispositivo anterior: " +
+                                (error.localizedMessage ?: "")
+                    }
+            }
+            .addOnFailureListener { error ->
+
+                procesandoRecuperacion = false
+
+                estadoVinculacion.text =
+                    "No se pudo consultar la aprobación: " +
+                        (error.localizedMessage ?: "")
+            }
+    }
+
+    // REGISTRAR EL NUEVO DISPOSITIVO RECUPERADO
+
+    private fun ejecutarRecuperacion(
+        uid: String,
+        familiaId: String,
+        alias: String
+    ) {
+
+        val firestore = FirebaseFirestore.getInstance()
+
+        val referenciaDispositivo = firestore
+            .collection("familias")
+            .document(familiaId)
+            .collection("dispositivos")
+            .document(uid)
+
+        val referenciaPrincipal = firestore
+            .collection("dispositivos")
+            .document(uid)
+
+        val identificador =
+            obtenerIdentificadorDispositivo()
+
+        val datosDispositivo = hashMapOf<String, Any>(
+            "uid" to uid,
+            "modelo" to Build.MODEL,
+            "fabricante" to Build.MANUFACTURER,
+            "plataforma" to "Android",
+            "codigoVinculacion" to "",
+            "aliasFamilia" to alias,
+            "identificadorDispositivo" to identificador,
+            "vinculadoEn" to FieldValue.serverTimestamp()
+        )
+
+        val lote = firestore.batch()
+
+        lote.set(
+            referenciaDispositivo,
+            datosDispositivo
+        )
+
+        lote.set(
+            referenciaPrincipal,
+            mapOf(
+                "familiaId" to familiaId,
+                "aliasFamilia" to alias,
+                "estado" to "vinculado",
+                "codigoVinculacion" to "",
+                "identificadorDispositivo" to identificador,
+                "vinculadoEn" to FieldValue.serverTimestamp()
+            ),
+            SetOptions.merge()
+        )
+
+        estadoVinculacion.text =
+            "Autorización recibida. Recuperando vinculación..."
+
+        lote.commit()
+            .addOnSuccessListener {
+
+                procesandoRecuperacion = false
+
+                escuchaRecuperacion?.remove()
+                escuchaRecuperacion = null
+
+                campoAlias.isEnabled = false
+                campoCodigo.isEnabled = false
+
+                actualizarEstadoVinculacion(true, alias)
+
+                estadoVinculacion.text =
+                    "Vinculación recuperada correctamente."
+            }
+            .addOnFailureListener { error ->
+
+                procesandoRecuperacion = false
+
+                estadoVinculacion.text =
+                    "No se pudo completar la recuperación: " +
+                        (error.localizedMessage ?: "Error desconocido")
+            }
+    }
+
+    // FINALIZAR OPERACIONES
 
     private fun finalizarVinculacion(mensaje: String) {
 
         estadoVinculacion.text = mensaje
+
         botonVincular.isEnabled = true
+        botonRecuperar.isEnabled = true
     }
 
     private fun actualizarEstadoVinculacion(
@@ -539,6 +994,7 @@ private fun ejecutarVinculacion(
             campoAlias.isEnabled = false
             campoCodigo.isEnabled = false
             botonVincular.isEnabled = false
+            botonRecuperar.isEnabled = false
 
         } else {
 
@@ -553,6 +1009,7 @@ private fun ejecutarVinculacion(
             campoAlias.isEnabled = true
             campoCodigo.isEnabled = true
             botonVincular.isEnabled = true
+            botonRecuperar.isEnabled = true
 
             estadoVinculacion.text =
                 "Vinculación familiar pendiente."
@@ -590,7 +1047,7 @@ private fun ejecutarVinculacion(
 
         scroll.addView(contenido)
 
-        // ENCABEZADO CON EL NUEVO LOGOTIPO
+        // ENCABEZADO
 
         val encabezado = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -739,7 +1196,7 @@ private fun ejecutarVinculacion(
         espacio(tarjetaVinculacion, 18)
 
         botonVincular = Button(this).apply {
-            text = "Vincular dispositivo"
+            text = "Vincular con código"
             isAllCaps = false
             textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
@@ -750,6 +1207,34 @@ private fun ejecutarVinculacion(
         tarjetaVinculacion.addView(
             botonVincular,
             LinearLayout.LayoutParams(-1, dp(52))
+        )
+
+        espacio(tarjetaVinculacion, 12)
+
+        botonRecuperar = Button(this).apply {
+            text = "Solicitar recuperación"
+            isAllCaps = false
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            background = redondeado(azul, 12)
+        }
+
+        tarjetaVinculacion.addView(
+            botonRecuperar,
+            LinearLayout.LayoutParams(-1, dp(52))
+        )
+
+        espacio(tarjetaVinculacion, 14)
+
+        tarjetaVinculacion.addView(
+            texto(
+                "Si reinstalaste la aplicación, introduce el alias familiar " +
+                    "y solicita recuperar el vínculo. El responsable deberá " +
+                    "autorizarlo desde el panel web.",
+                12f,
+                gris
+            )
         )
 
         espacio(tarjetaVinculacion, 14)
