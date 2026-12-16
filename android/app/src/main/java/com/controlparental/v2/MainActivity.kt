@@ -1063,6 +1063,15 @@ class MainActivity : AppCompatActivity() {
                                             )
                                         }
                                     }
+
+                                    "completado" -> {
+
+                                        estadoVinculacion.text =
+                                            "La recuperación ya fue completada."
+
+                                        botonVincular.isEnabled = false
+                                        botonRecuperar.isEnabled = false
+                                    }
                                 }
                             }
                     }
@@ -1153,11 +1162,39 @@ class MainActivity : AppCompatActivity() {
                             return@addOnSuccessListener
                         }
 
-                        ejecutarRecuperacion(
-                            uid,
-                            familiaId,
-                            alias
-                        )
+                        // LEER LA CONFIGURACION DEL DISPOSITIVO ANTERIOR
+
+                        val referenciaConfiguracionAnterior =
+                            referenciaDispositivoAnterior
+                                .collection("configuracion")
+                                .document("control")
+
+                        referenciaConfiguracionAnterior.get()
+                            .addOnSuccessListener { configuracionAnterior ->
+
+                                val datosConfiguracion =
+                                    if (configuracionAnterior.exists()) {
+                                        configuracionAnterior.data
+                                    } else {
+                                        null
+                                    }
+
+                                ejecutarRecuperacion(
+                                    uid = uid,
+                                    familiaId = familiaId,
+                                    alias = alias,
+                                    referenciaSolicitud = referenciaSolicitud,
+                                    datosConfiguracion = datosConfiguracion
+                                )
+                            }
+                            .addOnFailureListener { error ->
+
+                                procesandoRecuperacion = false
+
+                                estadoVinculacion.text =
+                                    "No se pudo consultar la configuración anterior: " +
+                                        (error.localizedMessage ?: "")
+                            }
                     }
                     .addOnFailureListener { error ->
 
@@ -1183,7 +1220,9 @@ class MainActivity : AppCompatActivity() {
     private fun ejecutarRecuperacion(
         uid: String,
         familiaId: String,
-        alias: String
+        alias: String,
+        referenciaSolicitud: com.google.firebase.firestore.DocumentReference,
+        datosConfiguracion: Map<String, Any>?
     ) {
 
         val firestore = FirebaseFirestore.getInstance()
@@ -1197,6 +1236,11 @@ class MainActivity : AppCompatActivity() {
         val referenciaPrincipal = firestore
             .collection("dispositivos")
             .document(uid)
+
+        val referenciaConfiguracionNueva =
+            referenciaDispositivo
+                .collection("configuracion")
+                .document("control")
 
         val identificador =
             obtenerIdentificadorDispositivo()
@@ -1232,6 +1276,25 @@ class MainActivity : AppCompatActivity() {
             SetOptions.merge()
         )
 
+        // COPIAR LA CONFIGURACION ANTERIOR SI EXISTE
+
+        if (datosConfiguracion != null) {
+            lote.set(
+                referenciaConfiguracionNueva,
+                datosConfiguracion
+            )
+        }
+
+        // MARCAR LA SOLICITUD COMO COMPLETADA
+
+        lote.update(
+            referenciaSolicitud,
+            mapOf(
+                "estado" to "completado",
+                "completadoEn" to FieldValue.serverTimestamp()
+            )
+        )
+
         estadoVinculacion.text =
             "Autorización recibida. Recuperando vinculación..."
 
@@ -1249,7 +1312,11 @@ class MainActivity : AppCompatActivity() {
                 actualizarEstadoVinculacion(true, alias)
 
                 estadoVinculacion.text =
-                    "Vinculación recuperada correctamente."
+                    if (datosConfiguracion != null) {
+                        "Vinculación recuperada. Configuración anterior restaurada correctamente."
+                    } else {
+                        "Vinculación recuperada. El responsable todavía debe guardar la configuración."
+                    }
             }
             .addOnFailureListener { error ->
 
