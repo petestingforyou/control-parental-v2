@@ -1,12 +1,14 @@
-
 package com.controlparental.v2
 
+import android.app.AppOpsManager
+import android.content.Intent
 import android.provider.Settings
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
+import android.os.Process
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -64,6 +66,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var textoAplicacionesBloqueadas: TextView
     private lateinit var textoAplicacionesPermitidas: TextView
 
+    // ELEMENTOS DEL PERMISO DE USO
+
+    private lateinit var estadoPermisoUso: TextView
+    private lateinit var botonPermisoUso: Button
+
     // ESCUCHAS FIREBASE
 
     private var escuchaRecuperacion: ListenerRegistration? = null
@@ -89,7 +96,21 @@ class MainActivity : AppCompatActivity() {
             solicitarRecuperacion()
         }
 
+        botonPermisoUso.setOnClickListener {
+            abrirAjustesPermisoUso()
+        }
+
+        actualizarEstadoPermisoUso()
+
         iniciarAutenticacion()
+    }
+
+    override fun onResume() {
+        super.onResume()
+
+        if (::estadoPermisoUso.isInitialized) {
+            actualizarEstadoPermisoUso()
+        }
     }
 
     override fun onDestroy() {
@@ -103,6 +124,100 @@ class MainActivity : AppCompatActivity() {
         escuchaConfiguracion = null
 
         super.onDestroy()
+    }
+
+    // COMPROBAR PERMISO DE ACCESO AL USO DE APLICACIONES
+
+    private fun tienePermisoUso(): Boolean {
+
+        return try {
+
+            val appOps = getSystemService(
+                APP_OPS_SERVICE
+            ) as AppOpsManager
+
+            val resultado = appOps.checkOpNoThrow(
+                AppOpsManager.OPSTR_GET_USAGE_STATS,
+                Process.myUid(),
+                packageName
+            )
+
+            resultado == AppOpsManager.MODE_ALLOWED
+
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    // ABRIR AJUSTES DE ANDROID PARA CONCEDER EL PERMISO
+
+    private fun abrirAjustesPermisoUso() {
+
+        try {
+
+            val intent = Intent(
+                Settings.ACTION_USAGE_ACCESS_SETTINGS
+            )
+
+            startActivity(intent)
+
+        } catch (e: Exception) {
+
+            estadoPermisoUso.text =
+                "No se pudieron abrir los ajustes de acceso al uso."
+
+            estadoPermisoUso.setTextColor(
+                Color.rgb(185, 28, 28)
+            )
+
+            estadoPermisoUso.background = redondeado(
+                Color.rgb(254, 226, 226), 20
+            )
+        }
+    }
+
+    // ACTUALIZAR ESTADO VISUAL DEL PERMISO
+
+    private fun actualizarEstadoPermisoUso() {
+
+        if (!::estadoPermisoUso.isInitialized) {
+            return
+        }
+
+        val concedido = tienePermisoUso()
+
+        if (concedido) {
+
+            estadoPermisoUso.text =
+                "Acceso al uso de aplicaciones: CONCEDIDO"
+
+            estadoPermisoUso.setTextColor(
+                Color.rgb(21, 128, 61)
+            )
+
+            estadoPermisoUso.background = redondeado(
+                Color.rgb(220, 252, 231), 20
+            )
+
+            botonPermisoUso.text =
+                "Consultar permiso"
+
+        } else {
+
+            estadoPermisoUso.text =
+                "Acceso al uso de aplicaciones: PENDIENTE"
+
+            estadoPermisoUso.setTextColor(
+                Color.rgb(146, 64, 14)
+            )
+
+            estadoPermisoUso.background = redondeado(
+                Color.rgb(254, 243, 199), 20
+            )
+
+            botonPermisoUso.text =
+                "Conceder acceso al uso"
+        }
     }
 
     // AUTENTICACION FIREBASE
@@ -1611,6 +1726,73 @@ class MainActivity : AppCompatActivity() {
         tarjetaVinculacion.addView(estadoVinculacion)
 
         contenido.addView(tarjetaVinculacion)
+
+        espacio(contenido, 28)
+
+        // PERMISO DE ACCESO AL USO DE APLICACIONES
+
+        contenido.addView(
+            texto(
+                "Permisos del teléfono",
+                20f,
+                oscuro,
+                true
+            )
+        )
+
+        espacio(contenido, 14)
+
+        val tarjetaPermiso = tarjeta(Color.WHITE)
+
+        tarjetaPermiso.addView(
+            texto(
+                "Golden Cage necesita autorización de Android para consultar " +
+                    "el tiempo de uso de las aplicaciones y poder aplicar " +
+                    "los límites que configure el responsable.",
+                13f,
+                gris
+            )
+        )
+
+        espacio(tarjetaPermiso, 14)
+
+        estadoPermisoUso = etiqueta(
+            "Comprobando permiso...",
+            fondo,
+            gris
+        )
+
+        tarjetaPermiso.addView(estadoPermisoUso)
+
+        espacio(tarjetaPermiso, 14)
+
+        botonPermisoUso = Button(this).apply {
+            text = "Conceder acceso al uso"
+            isAllCaps = false
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            background = redondeado(azul, 12)
+        }
+
+        tarjetaPermiso.addView(
+            botonPermisoUso,
+            LinearLayout.LayoutParams(-1, dp(52))
+        )
+
+        espacio(tarjetaPermiso, 12)
+
+        tarjetaPermiso.addView(
+            texto(
+                "Al pulsar el botón se abrirán los ajustes de Android. " +
+                    "Busca Golden Cage en la lista y activa su permiso " +
+                    "de acceso a los datos de uso.",
+                12f,
+                gris
+            )
+        )
+
+        contenido.addView(tarjetaPermiso)
 
         espacio(contenido, 28)
 
