@@ -1,4 +1,3 @@
-
 package com.controlparental.v2
 
 import android.provider.Settings
@@ -55,6 +54,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var botonRecuperar: Button
 
     private var escuchaRecuperacion: ListenerRegistration? = null
+    private var escuchaDispositivo: ListenerRegistration? = null
     private var procesandoRecuperacion = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -79,6 +79,10 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         escuchaRecuperacion?.remove()
         escuchaRecuperacion = null
+
+        escuchaDispositivo?.remove()
+        escuchaDispositivo = null
+
         super.onDestroy()
     }
 
@@ -185,7 +189,7 @@ class MainActivity : AppCompatActivity() {
                 Color.rgb(220, 252, 231), 30
             )
 
-            comprobarVinculacion(uid)
+            escucharEstadoDispositivo(uid)
 
             escucharSolicitudRecuperacion(uid)
 
@@ -197,18 +201,37 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // COMPROBAR SI EL DISPOSITIVO YA ESTA VINCULADO
+    // ESCUCHAR CAMBIOS DE VINCULACION EN TIEMPO REAL
 
-    private fun comprobarVinculacion(uid: String) {
+    private fun escucharEstadoDispositivo(uid: String) {
+
+        escuchaDispositivo?.remove()
+        escuchaDispositivo = null
 
         val referencia = FirebaseFirestore.getInstance()
             .collection("dispositivos")
             .document(uid)
 
-        referencia.get()
-            .addOnSuccessListener { documento ->
+        escuchaDispositivo =
+            referencia.addSnapshotListener { documento, error ->
 
-                if (!documento.exists()) return@addOnSuccessListener
+                if (error != null) {
+                    estadoVinculacion.text =
+                        "No se pudo actualizar el estado: " +
+                            (error.localizedMessage ?: "")
+                    return@addSnapshotListener
+                }
+
+                if (documento == null) {
+                    return@addSnapshotListener
+                }
+
+                if (!documento.exists()) {
+                    actualizarEstadoVinculacion(false)
+                    estadoVinculacion.text =
+                        "El registro del dispositivo no existe."
+                    return@addSnapshotListener
+                }
 
                 val familiaId =
                     documento.getString("familiaId") ?: ""
@@ -227,10 +250,6 @@ class MainActivity : AppCompatActivity() {
 
                     actualizarEstadoVinculacion(false)
                 }
-            }
-            .addOnFailureListener {
-                estadoVinculacion.text =
-                    "No se pudo comprobar la vinculación."
             }
     }
 
