@@ -1,6 +1,8 @@
+
 package com.controlparental.v2
 
 import android.app.AppOpsManager
+import android.content.ComponentName
 import android.content.Intent
 import android.provider.Settings
 import android.graphics.Color
@@ -71,6 +73,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var estadoPermisoUso: TextView
     private lateinit var botonPermisoUso: Button
 
+    // ELEMENTOS DEL SERVICIO DE ACCESIBILIDAD
+
+    private lateinit var estadoAccesibilidad: TextView
+    private lateinit var botonAccesibilidad: Button
+
     // ESCUCHAS FIREBASE
 
     private var escuchaRecuperacion: ListenerRegistration? = null
@@ -100,7 +107,12 @@ class MainActivity : AppCompatActivity() {
             abrirAjustesPermisoUso()
         }
 
+        botonAccesibilidad.setOnClickListener {
+            abrirAjustesAccesibilidad()
+        }
+
         actualizarEstadoPermisoUso()
+        actualizarEstadoAccesibilidad()
 
         iniciarAutenticacion()
     }
@@ -110,6 +122,10 @@ class MainActivity : AppCompatActivity() {
 
         if (::estadoPermisoUso.isInitialized) {
             actualizarEstadoPermisoUso()
+        }
+
+        if (::estadoAccesibilidad.isInitialized) {
+            actualizarEstadoAccesibilidad()
         }
     }
 
@@ -217,6 +233,115 @@ class MainActivity : AppCompatActivity() {
 
             botonPermisoUso.text =
                 "Conceder acceso al uso"
+        }
+    }
+
+    // COMPROBAR SI GOLDEN CAGE TIENE ACCESIBILIDAD ACTIVADA
+
+    private fun tieneServicioAccesibilidadActivo(): Boolean {
+
+        return try {
+
+            val servicios = Settings.Secure.getString(
+                contentResolver,
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+            ) ?: return false
+
+            val componente = ComponentName(
+                this,
+                ControlAccesibilidadService::class.java
+            )
+
+            val nombreCompleto =
+                componente.flattenToString()
+
+            val nombreCorto =
+                componente.flattenToShortString()
+
+            servicios.split(":").any { servicio ->
+
+                servicio.equals(
+                    nombreCompleto,
+                    ignoreCase = true
+                ) || servicio.equals(
+                    nombreCorto,
+                    ignoreCase = true
+                )
+            }
+
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    // ABRIR AJUSTES DE ACCESIBILIDAD DE ANDROID
+
+    private fun abrirAjustesAccesibilidad() {
+
+        try {
+
+            val intent = Intent(
+                Settings.ACTION_ACCESSIBILITY_SETTINGS
+            )
+
+            startActivity(intent)
+
+        } catch (e: Exception) {
+
+            estadoAccesibilidad.text =
+                "No se pudieron abrir los ajustes de accesibilidad."
+
+            estadoAccesibilidad.setTextColor(
+                Color.rgb(185, 28, 28)
+            )
+
+            estadoAccesibilidad.background = redondeado(
+                Color.rgb(254, 226, 226), 20
+            )
+        }
+    }
+
+    // ACTUALIZAR ESTADO VISUAL DE ACCESIBILIDAD
+
+    private fun actualizarEstadoAccesibilidad() {
+
+        if (!::estadoAccesibilidad.isInitialized) {
+            return
+        }
+
+        val activo = tieneServicioAccesibilidadActivo()
+
+        if (activo) {
+
+            estadoAccesibilidad.text =
+                "Protección de aplicaciones: ACTIVADA"
+
+            estadoAccesibilidad.setTextColor(
+                Color.rgb(21, 128, 61)
+            )
+
+            estadoAccesibilidad.background = redondeado(
+                Color.rgb(220, 252, 231), 20
+            )
+
+            botonAccesibilidad.text =
+                "Consultar accesibilidad"
+
+        } else {
+
+            estadoAccesibilidad.text =
+                "Protección de aplicaciones: PENDIENTE"
+
+            estadoAccesibilidad.setTextColor(
+                Color.rgb(146, 64, 14)
+            )
+
+            estadoAccesibilidad.background = redondeado(
+                Color.rgb(254, 243, 199), 20
+            )
+
+            botonAccesibilidad.text =
+                "Activar protección de aplicaciones"
         }
     }
 
@@ -1049,7 +1174,7 @@ class MainActivity : AppCompatActivity() {
 
                                         estadoVinculacion.text =
                                             "Solicitud enviada. " +
-                                            "Espera la autorización en el panel familiar."
+                                            "Espera la autorización en el panel web."
 
                                         escucharSolicitudRecuperacion(uid)
                                     }
@@ -1729,7 +1854,7 @@ class MainActivity : AppCompatActivity() {
 
         espacio(contenido, 28)
 
-        // PERMISO DE ACCESO AL USO DE APLICACIONES
+        // PERMISOS DEL TELEFONO
 
         contenido.addView(
             texto(
@@ -1741,6 +1866,8 @@ class MainActivity : AppCompatActivity() {
         )
 
         espacio(contenido, 14)
+
+        // PERMISO DE ACCESO AL USO DE APLICACIONES
 
         val tarjetaPermiso = tarjeta(Color.WHITE)
 
@@ -1793,6 +1920,74 @@ class MainActivity : AppCompatActivity() {
         )
 
         contenido.addView(tarjetaPermiso)
+
+        espacio(contenido, 14)
+
+        // SERVICIO DE ACCESIBILIDAD
+
+        val tarjetaAccesibilidad = tarjeta(Color.WHITE)
+
+        tarjetaAccesibilidad.addView(
+            texto(
+                "Bloqueo de aplicaciones",
+                17f,
+                oscuro,
+                true
+            )
+        )
+
+        espacio(tarjetaAccesibilidad, 10)
+
+        tarjetaAccesibilidad.addView(
+            texto(
+                "Este servicio permite a Golden Cage detectar qué aplicación " +
+                    "está abierta para aplicar los bloqueos configurados por " +
+                    "el responsable. No necesita leer el contenido de la pantalla.",
+                13f,
+                gris
+            )
+        )
+
+        espacio(tarjetaAccesibilidad, 14)
+
+        estadoAccesibilidad = etiqueta(
+            "Comprobando accesibilidad...",
+            fondo,
+            gris
+        )
+
+        tarjetaAccesibilidad.addView(estadoAccesibilidad)
+
+        espacio(tarjetaAccesibilidad, 14)
+
+        botonAccesibilidad = Button(this).apply {
+            text = "Activar protección de aplicaciones"
+            isAllCaps = false
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            background = redondeado(azul, 12)
+        }
+
+        tarjetaAccesibilidad.addView(
+            botonAccesibilidad,
+            LinearLayout.LayoutParams(-1, dp(52))
+        )
+
+        espacio(tarjetaAccesibilidad, 12)
+
+        tarjetaAccesibilidad.addView(
+            texto(
+                "Android solicitará que actives manualmente el servicio " +
+                    "de Golden Cage en Accesibilidad. Solo se bloquearán " +
+                    "las aplicaciones incluidas en la lista de bloqueadas, " +
+                    "si los controles parentales están activados.",
+                12f,
+                gris
+            )
+        )
+
+        contenido.addView(tarjetaAccesibilidad)
 
         espacio(contenido, 28)
 
