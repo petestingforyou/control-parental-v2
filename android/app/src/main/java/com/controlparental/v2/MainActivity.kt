@@ -1,3 +1,4 @@
+
 package com.controlparental.v2
 
 import android.provider.Settings
@@ -53,8 +54,23 @@ class MainActivity : AppCompatActivity() {
     private lateinit var botonVincular: Button
     private lateinit var botonRecuperar: Button
 
+    // ELEMENTOS DE CONFIGURACION RECIBIDA
+
+    private lateinit var estadoConfiguracion: TextView
+    private lateinit var textoEstadoControl: TextView
+    private lateinit var textoLimiteDiario: TextView
+    private lateinit var textoBloqueoTotal: TextView
+    private lateinit var textoHorarios: TextView
+    private lateinit var textoAplicacionesBloqueadas: TextView
+    private lateinit var textoAplicacionesPermitidas: TextView
+
+    // ESCUCHAS FIREBASE
+
     private var escuchaRecuperacion: ListenerRegistration? = null
     private var escuchaDispositivo: ListenerRegistration? = null
+    private var escuchaConfiguracion: ListenerRegistration? = null
+
+    private var familiaConfiguracionActual = ""
     private var procesandoRecuperacion = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -82,6 +98,9 @@ class MainActivity : AppCompatActivity() {
 
         escuchaDispositivo?.remove()
         escuchaDispositivo = null
+
+        escuchaConfiguracion?.remove()
+        escuchaConfiguracion = null
 
         super.onDestroy()
     }
@@ -227,6 +246,7 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 if (!documento.exists()) {
+                    detenerEscuchaConfiguracion()
                     actualizarEstadoVinculacion(false)
                     estadoVinculacion.text =
                         "El registro del dispositivo no existe."
@@ -246,11 +266,269 @@ class MainActivity : AppCompatActivity() {
                         if (alias.isNotBlank()) alias else familiaId
                     )
 
+                    escucharConfiguracion(uid, familiaId)
+
                 } else {
 
+                    detenerEscuchaConfiguracion()
                     actualizarEstadoVinculacion(false)
                 }
             }
+    }
+
+    // ESCUCHAR CONFIGURACION PARENTAL EN TIEMPO REAL
+
+    private fun escucharConfiguracion(
+        uid: String,
+        familiaId: String
+    ) {
+
+        if (
+            familiaConfiguracionActual == familiaId &&
+            escuchaConfiguracion != null
+        ) {
+            return
+        }
+
+        escuchaConfiguracion?.remove()
+        escuchaConfiguracion = null
+
+        familiaConfiguracionActual = familiaId
+
+        mostrarConfiguracionPendiente(
+            "Consultando configuración del panel..."
+        )
+
+        val referencia = FirebaseFirestore.getInstance()
+            .collection("familias")
+            .document(familiaId)
+            .collection("dispositivos")
+            .document(uid)
+            .collection("configuracion")
+            .document("control")
+
+        escuchaConfiguracion =
+            referencia.addSnapshotListener { documento, error ->
+
+                if (error != null) {
+                    estadoConfiguracion.text =
+                        "Error al recibir configuración: " +
+                            (error.localizedMessage ?: "Error desconocido")
+                    return@addSnapshotListener
+                }
+
+                if (documento == null) {
+                    return@addSnapshotListener
+                }
+
+                if (!documento.exists()) {
+                    mostrarConfiguracionPendiente(
+                        "Todavía no existe una configuración guardada para este dispositivo."
+                    )
+                    return@addSnapshotListener
+                }
+
+                val activo =
+                    documento.getBoolean("activo") ?: false
+
+                val limiteDiario =
+                    documento.getLong("limiteDiarioMinutos") ?: 0L
+
+                val bloqueoTotal =
+                    documento.getBoolean("bloqueoTotalSolicitado") ?: false
+
+                val horarios =
+                    documento.get("horarios") as? Map<*, *>
+
+                val aplicacionesBloqueadas =
+                    documento.get("aplicacionesBloqueadas") as? List<*>
+                        ?: emptyList<Any>()
+
+                val aplicacionesPermitidas =
+                    documento.get("aplicacionesPermitidas") as? List<*>
+                        ?: emptyList<Any>()
+
+                mostrarConfiguracion(
+                    activo = activo,
+                    limiteDiario = limiteDiario,
+                    bloqueoTotal = bloqueoTotal,
+                    horarios = horarios,
+                    aplicacionesBloqueadas = aplicacionesBloqueadas,
+                    aplicacionesPermitidas = aplicacionesPermitidas
+                )
+            }
+    }
+
+    // MOSTRAR CONFIGURACION RECIBIDA
+
+    private fun mostrarConfiguracion(
+        activo: Boolean,
+        limiteDiario: Long,
+        bloqueoTotal: Boolean,
+        horarios: Map<*, *>?,
+        aplicacionesBloqueadas: List<*>,
+        aplicacionesPermitidas: List<*>
+    ) {
+
+        estadoConfiguracion.text =
+            "Configuración recibida correctamente."
+
+        estadoConfiguracion.setTextColor(
+            Color.rgb(21, 128, 61)
+        )
+
+        estadoConfiguracion.background = redondeado(
+            Color.rgb(220, 252, 231), 20
+        )
+
+        textoEstadoControl.text =
+            if (activo) {
+                "Controles parentales: ACTIVADOS"
+            } else {
+                "Controles parentales: DESACTIVADOS"
+            }
+
+        textoLimiteDiario.text =
+            "Límite diario general: $limiteDiario minutos"
+
+        textoBloqueoTotal.text =
+            if (bloqueoTotal) {
+                "Bloqueo general solicitado: SÍ"
+            } else {
+                "Bloqueo general solicitado: NO"
+            }
+
+        textoHorarios.text =
+            construirTextoHorarios(horarios)
+
+        textoAplicacionesBloqueadas.text =
+            construirTextoAplicaciones(aplicacionesBloqueadas)
+
+        textoAplicacionesPermitidas.text =
+            construirTextoAplicaciones(aplicacionesPermitidas)
+    }
+
+    // FORMATEAR HORARIOS RECIBIDOS
+
+    private fun construirTextoHorarios(
+        horarios: Map<*, *>?
+    ): String {
+
+        if (horarios == null) {
+            return "No hay horarios disponibles."
+        }
+
+        val dias = listOf(
+            "lunes" to "Lunes",
+            "martes" to "Martes",
+            "miercoles" to "Miércoles",
+            "jueves" to "Jueves",
+            "viernes" to "Viernes",
+            "sabado" to "Sábado",
+            "domingo" to "Domingo"
+        )
+
+        val resultado = StringBuilder()
+
+        for ((clave, nombre) in dias) {
+
+            val datosDia = horarios[clave] as? Map<*, *>
+
+            if (datosDia == null) {
+                resultado.append("$nombre: Sin datos\n")
+                continue
+            }
+
+            val activo =
+                datosDia["activo"] as? Boolean ?: false
+
+            val inicio =
+                datosDia["inicio"] as? String ?: "--:--"
+
+            val fin =
+                datosDia["fin"] as? String ?: "--:--"
+
+            val limite =
+                datosDia["limiteMinutos"] as? Number
+
+            resultado.append(
+                if (activo) {
+                    "$nombre: $inicio a $fin"
+                } else {
+                    "$nombre: Desactivado"
+                }
+            )
+
+            if (limite != null) {
+                resultado.append(" | Límite: ${limite.toInt()} min")
+            }
+
+            resultado.append("\n")
+        }
+
+        return resultado.toString().trim()
+    }
+
+    // FORMATEAR LISTAS DE APLICACIONES
+
+    private fun construirTextoAplicaciones(
+        aplicaciones: List<*>
+    ): String {
+
+        val paquetes = aplicaciones
+            .mapNotNull { it as? String }
+            .filter { it.isNotBlank() }
+
+        if (paquetes.isEmpty()) {
+            return "Ninguna aplicación registrada."
+        }
+
+        return paquetes.joinToString("\n")
+    }
+
+    // DETENER ESCUCHA DE CONFIGURACION
+
+    private fun detenerEscuchaConfiguracion() {
+
+        escuchaConfiguracion?.remove()
+        escuchaConfiguracion = null
+
+        familiaConfiguracionActual = ""
+
+        if (::estadoConfiguracion.isInitialized) {
+            mostrarConfiguracionPendiente(
+                "El dispositivo no está vinculado a una familia."
+            )
+        }
+    }
+
+    // RESTABLECER PRESENTACION DE CONFIGURACION
+
+    private fun mostrarConfiguracionPendiente(mensaje: String) {
+
+        estadoConfiguracion.text = mensaje
+        estadoConfiguracion.setTextColor(gris)
+        estadoConfiguracion.background = redondeado(
+            fondo, 20
+        )
+
+        textoEstadoControl.text =
+            "Controles parentales: Sin información"
+
+        textoLimiteDiario.text =
+            "Límite diario general: Sin información"
+
+        textoBloqueoTotal.text =
+            "Bloqueo general solicitado: Sin información"
+
+        textoHorarios.text =
+            "Esperando configuración..."
+
+        textoAplicacionesBloqueadas.text =
+            "Esperando configuración..."
+
+        textoAplicacionesPermitidas.text =
+            "Esperando configuración..."
     }
 
     // VINCULACION FAMILIAR MEDIANTE CODIGO
@@ -712,10 +990,9 @@ class MainActivity : AppCompatActivity() {
                     return@addOnSuccessListener
                 }
 
-                val alias =
-                    campoAlias.text.toString()
-                        .trim()
-                        .uppercase()
+                val alias = campoAlias.text.toString()
+                    .trim()
+                    .uppercase()
 
                 if (alias.isBlank()) {
                     return@addOnSuccessListener
@@ -980,7 +1257,7 @@ class MainActivity : AppCompatActivity() {
 
                 estadoVinculacion.text =
                     "No se pudo completar la recuperación: " +
-                        (error.localizedMessage ?: "Error desconocido")
+                        (error.localizedMessage ?: "")
             }
     }
 
@@ -1270,29 +1547,119 @@ class MainActivity : AppCompatActivity() {
 
         espacio(contenido, 28)
 
-        // CONFIGURACIONES FUTURAS
+        // CONFIGURACION RECIBIDA DEL PANEL
 
         contenido.addView(
-            texto("Otras configuraciones", 20f, oscuro, true)
+            texto(
+                "Configuración recibida del panel",
+                20f,
+                oscuro,
+                true
+            )
         )
 
         espacio(contenido, 14)
 
-        contenido.addView(
-            crearOpcion(
-                "Permisos del dispositivo",
-                "Configura los permisos necesarios de Android."
+        val tarjetaConfiguracion = tarjeta(Color.WHITE)
+
+        tarjetaConfiguracion.addView(
+            texto(
+                "Esta sección muestra los datos que el responsable guarda en el panel web.",
+                13f,
+                gris
             )
         )
 
-        espacio(contenido, 12)
+        espacio(tarjetaConfiguracion, 14)
 
-        contenido.addView(
-            crearOpcion(
-                "Límites de uso",
-                "Administra los tiempos de utilización."
-            )
+        estadoConfiguracion = etiqueta(
+            "Esperando configuración...",
+            fondo,
+            gris
         )
+
+        tarjetaConfiguracion.addView(estadoConfiguracion)
+
+        espacio(tarjetaConfiguracion, 16)
+
+        textoEstadoControl = texto(
+            "Controles parentales: Sin información",
+            15f,
+            oscuro,
+            true
+        )
+
+        tarjetaConfiguracion.addView(textoEstadoControl)
+
+        espacio(tarjetaConfiguracion, 12)
+
+        textoLimiteDiario = texto(
+            "Límite diario general: Sin información",
+            14f,
+            oscuro
+        )
+
+        tarjetaConfiguracion.addView(textoLimiteDiario)
+
+        espacio(tarjetaConfiguracion, 12)
+
+        textoBloqueoTotal = texto(
+            "Bloqueo general solicitado: Sin información",
+            14f,
+            oscuro
+        )
+
+        tarjetaConfiguracion.addView(textoBloqueoTotal)
+
+        espacio(tarjetaConfiguracion, 18)
+
+        tarjetaConfiguracion.addView(
+            texto("HORARIOS POR DÍA", 12f, gris, true)
+        )
+
+        espacio(tarjetaConfiguracion, 8)
+
+        textoHorarios = texto(
+            "Esperando configuración...",
+            13f,
+            oscuro
+        )
+
+        tarjetaConfiguracion.addView(textoHorarios)
+
+        espacio(tarjetaConfiguracion, 18)
+
+        tarjetaConfiguracion.addView(
+            texto("APLICACIONES BLOQUEADAS", 12f, gris, true)
+        )
+
+        espacio(tarjetaConfiguracion, 8)
+
+        textoAplicacionesBloqueadas = texto(
+            "Esperando configuración...",
+            13f,
+            oscuro
+        )
+
+        tarjetaConfiguracion.addView(textoAplicacionesBloqueadas)
+
+        espacio(tarjetaConfiguracion, 18)
+
+        tarjetaConfiguracion.addView(
+            texto("APLICACIONES PERMITIDAS", 12f, gris, true)
+        )
+
+        espacio(tarjetaConfiguracion, 8)
+
+        textoAplicacionesPermitidas = texto(
+            "Esperando configuración...",
+            13f,
+            oscuro
+        )
+
+        tarjetaConfiguracion.addView(textoAplicacionesPermitidas)
+
+        contenido.addView(tarjetaConfiguracion)
 
         espacio(contenido, 28)
 
@@ -1324,46 +1691,6 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(12), dp(10), dp(12), dp(10))
             background = redondeado(fondo, 10)
         }
-    }
-
-    private fun crearOpcion(
-        titulo: String,
-        descripcion: String
-    ): View {
-
-        val contenedor = tarjeta(Color.WHITE)
-
-        val fila = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-
-        val textos = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-
-        textos.addView(
-            texto(titulo, 16f, oscuro, true)
-        )
-
-        espacio(textos, 6)
-
-        textos.addView(
-            texto(descripcion, 13f, gris)
-        )
-
-        fila.addView(
-            textos,
-            LinearLayout.LayoutParams(0, -2, 1f)
-        )
-
-        fila.addView(
-            etiqueta("Pendiente", fondo, gris)
-        )
-
-        contenedor.addView(fila)
-
-        return contenedor
     }
 
     // COMPONENTES VISUALES
