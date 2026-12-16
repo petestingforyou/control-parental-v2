@@ -11,9 +11,7 @@ import {
     doc,
     getDoc,
     setDoc,
-    updateDoc,
     collection,
-    getDocs,
     onSnapshot,
     runTransaction,
     serverTimestamp,
@@ -34,7 +32,6 @@ const btnRegistro = document.getElementById("btnRegistro");
 const btnCerrarSesion = document.getElementById("btnCerrarSesion");
 const btnCrearFamilia = document.getElementById("btnCrearFamilia");
 const btnGenerarCodigo = document.getElementById("btnGenerarCodigo");
-const btnEliminarFamilia = document.getElementById("btnEliminarFamilia");
 
 const seccionAcceso = document.getElementById("seccionAcceso");
 const seccionPanel = document.getElementById("seccionPanel");
@@ -54,14 +51,13 @@ const codigoVinculacion = document.getElementById("codigoVinculacion");
 const expiracionCodigo = document.getElementById("expiracionCodigo");
 
 const listaDispositivos = document.getElementById("listaDispositivos");
-const listaSolicitudesRecuperacion =
-    document.getElementById("listaSolicitudesRecuperacion");
 
 const editorDispositivo = document.getElementById("editorDispositivo");
 const nombreDispositivoSeleccionado = document.getElementById("nombreDispositivoSeleccionado");
 const idDispositivoSeleccionado = document.getElementById("idDispositivoSeleccionado");
 
 const estadoConfiguracion = document.getElementById("estadoConfiguracion");
+const controlesActivos = document.getElementById("controlesActivos");
 const limiteGeneralMinutos = document.getElementById("limiteGeneralMinutos");
 const editorSemana = document.getElementById("editorSemana");
 
@@ -95,7 +91,6 @@ const DIAS = [
 
 let usuarioActual = null;
 let detenerDispositivos = null;
-let detenerSolicitudesRecuperacion = null;
 
 let familiaActualId = null;
 let dispositivoSeleccionadoId = null;
@@ -155,36 +150,6 @@ function generarAlias() {
 
 function generarCodigo() {
     return generarTexto(10);
-}
-
-// =====================================================
-// FECHA DE VINCULACIÓN
-// =====================================================
-
-function obtenerFechaVinculacion(datos) {
-    const fecha = datos?.vinculadoEn;
-
-    if (fecha && typeof fecha.toMillis === "function") {
-        return fecha.toMillis();
-    }
-
-    if (fecha instanceof Date) {
-        return fecha.getTime();
-    }
-
-    return null;
-}
-
-function obtenerFechaSolicitud(fecha) {
-    if (fecha && typeof fecha.toDate === "function") {
-        return fecha.toDate().toLocaleString();
-    }
-
-    if (fecha instanceof Date) {
-        return fecha.toLocaleString();
-    }
-
-    return "Fecha no disponible";
 }
 
 // =====================================================
@@ -374,22 +339,6 @@ async function crearFamilia() {
 }
 
 // =====================================================
-// DETENER ESCUCHAS
-// =====================================================
-
-function detenerEscuchasFamilia() {
-    if (detenerDispositivos) {
-        detenerDispositivos();
-        detenerDispositivos = null;
-    }
-
-    if (detenerSolicitudesRecuperacion) {
-        detenerSolicitudesRecuperacion();
-        detenerSolicitudesRecuperacion = null;
-    }
-}
-
-// =====================================================
 // CARGAR FAMILIA
 // =====================================================
 
@@ -410,10 +359,9 @@ async function cargarFamilia(uid) {
         familiaActualId = null;
         dispositivoSeleccionadoId = null;
 
-        detenerEscuchasFamilia();
-
-        if (listaSolicitudesRecuperacion) {
-            listaSolicitudesRecuperacion.replaceChildren();
+        if (detenerDispositivos) {
+            detenerDispositivos();
+            detenerDispositivos = null;
         }
 
         return;
@@ -429,11 +377,10 @@ async function cargarFamilia(uid) {
     aliasFamilia.textContent = alias;
 
     escucharDispositivos(uid);
-    escucharSolicitudesRecuperacion(uid);
 }
 
 // =====================================================
-// ESCUCHAR DISPOSITIVOS Y DETECTAR DUPLICADOS
+// ESCUCHAR DISPOSITIVOS
 // =====================================================
 
 function escucharDispositivos(uid) {
@@ -467,67 +414,12 @@ function escucharDispositivos(uid) {
                 return;
             }
 
-            const gruposPorIdentificador = new Map();
-
-            for (const documento of resultado.docs) {
-                const datos = documento.data();
-
-                const identificador =
-                    typeof datos.identificadorDispositivo === "string"
-                        ? datos.identificadorDispositivo.trim()
-                        : "";
-
-                if (!identificador) {
-                    continue;
-                }
-
-                if (!gruposPorIdentificador.has(identificador)) {
-                    gruposPorIdentificador.set(identificador, []);
-                }
-
-                gruposPorIdentificador
-                    .get(identificador)
-                    .push({
-                        uid: documento.id,
-                        datos
-                    });
-            }
-
-            const duplicados = new Map();
-
-            for (const [identificador, dispositivos] of gruposPorIdentificador) {
-                if (dispositivos.length > 1) {
-                    const fechas = dispositivos
-                        .map(item => obtenerFechaVinculacion(item.datos))
-                        .filter(fecha => Number.isFinite(fecha));
-
-                    const fechaMasReciente = fechas.length > 0
-                        ? Math.max(...fechas)
-                        : null;
-
-                    duplicados.set(identificador, {
-                        cantidad: dispositivos.length,
-                        fechaMasReciente
-                    });
-                }
-            }
-
-            if (duplicados.size > 0) {
-                const avisoDuplicados = document.createElement("p");
-                avisoDuplicados.className = "nota";
-                avisoDuplicados.textContent =
-                    "Atención: se detectaron posibles vínculos duplicados. Revisa los avisos de los dispositivos.";
-
-                listaDispositivos.appendChild(avisoDuplicados);
-            }
-
             let dispositivoSeleccionadoExiste = false;
 
             resultado.forEach((documento) => {
                 const datos = documento.data();
-                const uidDispositivo = documento.id;
 
-                if (uidDispositivo === dispositivoSeleccionadoId) {
+                if (documento.id === dispositivoSeleccionadoId) {
                     dispositivoSeleccionadoExiste = true;
                 }
 
@@ -535,100 +427,36 @@ function escucharDispositivos(uid) {
                 elemento.className = "dispositivo";
 
                 const nombre = document.createElement("strong");
+
                 nombre.textContent =
                     datos.modelo || "Dispositivo Android";
 
                 const detalle = document.createElement("p");
+
                 detalle.textContent =
                     "Fabricante: " +
                     (datos.fabricante || "No especificado");
 
                 const uidElemento = document.createElement("small");
+
                 uidElemento.className = "nota";
                 uidElemento.textContent =
-                    "ID: " + uidDispositivo;
-
-                elemento.appendChild(nombre);
-                elemento.appendChild(detalle);
-                elemento.appendChild(uidElemento);
-
-                const identificador =
-                    typeof datos.identificadorDispositivo === "string"
-                        ? datos.identificadorDispositivo.trim()
-                        : "";
-
-                const grupoDuplicado = identificador
-                    ? duplicados.get(identificador)
-                    : null;
-
-                if (grupoDuplicado) {
-                    const aviso = document.createElement("p");
-                    aviso.className = "nota";
-                    aviso.textContent =
-                        "Posible duplicado: este teléfono comparte su identificador con otro vínculo de esta familia.";
-
-                    elemento.appendChild(aviso);
-
-                    const fechaDispositivo =
-                        obtenerFechaVinculacion(datos);
-
-                    const puedeRetirar =
-                        Number.isFinite(fechaDispositivo) &&
-                        Number.isFinite(grupoDuplicado.fechaMasReciente) &&
-                        fechaDispositivo < grupoDuplicado.fechaMasReciente;
-
-                    if (puedeRetirar) {
-                        const botonRetirar = document.createElement("button");
-
-                        botonRetirar.type = "button";
-                        botonRetirar.textContent =
-                            "Retirar vínculo anterior";
-                        botonRetirar.className = "boton-peligro";
-
-                        botonRetirar.addEventListener("click", async () => {
-                            const confirmar = window.confirm(
-                                "Este registro tiene una fecha de vinculación anterior a otro registro con el mismo identificador de teléfono.\n\nSe eliminarán el vínculo familiar, su configuración y su estado administrativo. El registro principal de Firebase se conservará.\n\n¿Deseas retirar este vínculo anterior?"
-                            );
-
-                            if (!confirmar) {
-                                return;
-                            }
-
-                            botonRetirar.disabled = true;
-
-                            try {
-                                await desvincularDispositivo(uidDispositivo);
-                            } catch (error) {
-                                mensajeError(error);
-                                botonRetirar.disabled = false;
-                            }
-                        });
-
-                        elemento.appendChild(botonRetirar);
-                    } else {
-                        const notaFecha = document.createElement("p");
-                        notaFecha.className = "nota";
-                        notaFecha.textContent =
-                            "No se puede determinar con seguridad que este sea el vínculo anterior. No se ofrece su eliminación automática.";
-
-                        elemento.appendChild(notaFecha);
-                    }
-                }
+                    "ID: " + documento.id;
 
                 const boton = document.createElement("button");
 
                 boton.type = "button";
                 boton.textContent =
-                    uidDispositivo === dispositivoSeleccionadoId
+                    documento.id === dispositivoSeleccionadoId
                         ? "Dispositivo seleccionado"
                         : "Administrar dispositivo";
 
                 boton.disabled =
-                    uidDispositivo === dispositivoSeleccionadoId;
+                    documento.id === dispositivoSeleccionadoId;
 
                 boton.addEventListener("click", () => {
                     seleccionarDispositivo(
-                        uidDispositivo,
+                        documento.id,
                         datos
                     );
                 });
@@ -651,7 +479,7 @@ function escucharDispositivos(uid) {
                     botonDesvincular.disabled = true;
 
                     try {
-                        await desvincularDispositivo(uidDispositivo);
+                        await desvincularDispositivo(documento.id);
                     } catch (error) {
                         mensajeError(error);
                     } finally {
@@ -659,6 +487,9 @@ function escucharDispositivos(uid) {
                     }
                 });
 
+                elemento.appendChild(nombre);
+                elemento.appendChild(detalle);
+                elemento.appendChild(uidElemento);
                 elemento.appendChild(boton);
                 elemento.appendChild(botonDesvincular);
 
@@ -677,414 +508,6 @@ function escucharDispositivos(uid) {
             mensajeError(error);
         }
     );
-}
-
-// =====================================================
-// SOLICITUDES DE RECUPERACIÓN
-// =====================================================
-
-function escucharSolicitudesRecuperacion(familiaId) {
-    if (detenerSolicitudesRecuperacion) {
-        detenerSolicitudesRecuperacion();
-        detenerSolicitudesRecuperacion = null;
-    }
-
-    if (!listaSolicitudesRecuperacion) {
-        console.error(
-            "No se encontró el contenedor de solicitudes de recuperación."
-        );
-        return;
-    }
-
-    const referenciaSolicitudes = collection(
-        db,
-        "familias",
-        familiaId,
-        "solicitudesRecuperacion"
-    );
-
-    detenerSolicitudesRecuperacion = onSnapshot(
-        referenciaSolicitudes,
-        async (resultado) => {
-            listaSolicitudesRecuperacion.replaceChildren();
-
-            if (resultado.empty) {
-                const aviso = document.createElement("p");
-                aviso.className = "nota";
-                aviso.textContent =
-                    "No hay solicitudes de recuperación pendientes.";
-
-                listaSolicitudesRecuperacion.appendChild(aviso);
-                return;
-            }
-
-            let dispositivosFamilia = [];
-
-            try {
-                const resultadoDispositivos = await getDocs(
-                    collection(
-                        db,
-                        "familias",
-                        familiaId,
-                        "dispositivos"
-                    )
-                );
-
-                dispositivosFamilia = resultadoDispositivos.docs.map(
-                    documento => ({
-                        uid: documento.id,
-                        datos: documento.data()
-                    })
-                );
-            } catch (error) {
-                console.error(
-                    "No se pudieron consultar los dispositivos para comparar solicitudes:",
-                    error
-                );
-
-                const aviso = document.createElement("p");
-                aviso.className = "nota";
-                aviso.textContent =
-                    "No fue posible comprobar los dispositivos anteriores. No se pueden aprobar solicitudes en este momento.";
-
-                listaSolicitudesRecuperacion.appendChild(aviso);
-                return;
-            }
-
-            for (const documento of resultado.docs) {
-                const solicitud = documento.data();
-                const uidNuevo = documento.id;
-
-                const elemento = document.createElement("div");
-                elemento.className = "dispositivo";
-
-                const titulo = document.createElement("strong");
-                titulo.textContent =
-                    solicitud.modelo || "Dispositivo Android";
-
-                const fabricante = document.createElement("p");
-                fabricante.textContent =
-                    "Fabricante: " +
-                    (solicitud.fabricante || "No especificado");
-
-                const plataforma = document.createElement("p");
-                plataforma.textContent =
-                    "Plataforma: " +
-                    (solicitud.plataforma || "No especificada");
-
-                const uidElemento = document.createElement("small");
-                uidElemento.className = "nota";
-                uidElemento.textContent =
-                    "Nuevo UID: " + uidNuevo;
-
-                const fecha = document.createElement("p");
-                fecha.className = "nota";
-                fecha.textContent =
-                    "Solicitado: " +
-                    obtenerFechaSolicitud(solicitud.solicitadoEn);
-
-                const estado = document.createElement("p");
-                estado.className = "nota";
-                estado.textContent =
-                    "Estado: " + (solicitud.estado || "desconocido");
-
-                elemento.appendChild(titulo);
-                elemento.appendChild(fabricante);
-                elemento.appendChild(plataforma);
-                elemento.appendChild(uidElemento);
-                elemento.appendChild(fecha);
-                elemento.appendChild(estado);
-
-                if (solicitud.estado !== "pendiente") {
-                    const detalle = document.createElement("p");
-                    detalle.className = "nota";
-
-                    if (solicitud.estado === "aprobado") {
-                        detalle.textContent =
-                            "Solicitud aprobada. El teléfono debe completar la recuperación.";
-                    } else if (solicitud.estado === "rechazado") {
-                        detalle.textContent =
-                            "Esta solicitud fue rechazada.";
-                    } else {
-                        detalle.textContent =
-                            "Esta solicitud ya fue atendida.";
-                    }
-
-                    elemento.appendChild(detalle);
-                    listaSolicitudesRecuperacion.appendChild(elemento);
-                    continue;
-                }
-
-                const identificadorSolicitud =
-                    typeof solicitud.identificadorDispositivo === "string"
-                        ? solicitud.identificadorDispositivo.trim()
-                        : "";
-
-                const coincidencias = identificadorSolicitud
-                    ? dispositivosFamilia.filter(item => {
-                        const identificadorAnterior =
-                            typeof item.datos.identificadorDispositivo === "string"
-                                ? item.datos.identificadorDispositivo.trim()
-                                : "";
-
-                        return (
-                            identificadorAnterior !== "" &&
-                            identificadorAnterior === identificadorSolicitud
-                        );
-                    })
-                    : [];
-
-                if (coincidencias.length === 0) {
-                    const aviso = document.createElement("p");
-                    aviso.className = "nota";
-                    aviso.textContent =
-                        "No existe un dispositivo anterior con el mismo identificador. Por seguridad, no se puede aprobar esta solicitud.";
-
-                    elemento.appendChild(aviso);
-                } else {
-                    const aviso = document.createElement("p");
-                    aviso.className = "nota";
-                    aviso.textContent =
-                        "Se encontraron " +
-                        coincidencias.length +
-                        " dispositivo(s) anterior(es) con el mismo identificador.";
-
-                    elemento.appendChild(aviso);
-
-                    for (const coincidencia of coincidencias) {
-                        const grupo = document.createElement("div");
-                        grupo.className = "dia";
-
-                        const nombreAnterior = document.createElement("strong");
-                        nombreAnterior.textContent =
-                            coincidencia.datos.modelo ||
-                            "Dispositivo anterior";
-
-                        const fabricanteAnterior = document.createElement("p");
-                        fabricanteAnterior.textContent =
-                            "Fabricante: " +
-                            (coincidencia.datos.fabricante || "No especificado");
-
-                        const uidAnterior = document.createElement("small");
-                        uidAnterior.className = "nota";
-                        uidAnterior.textContent =
-                            "UID anterior: " + coincidencia.uid;
-
-                        const botonAprobar = document.createElement("button");
-                        botonAprobar.type = "button";
-                        botonAprobar.textContent =
-                            "Aprobar usando este dispositivo anterior";
-
-                        botonAprobar.addEventListener("click", async () => {
-                            const confirmar = window.confirm(
-                                "¿Confirmas que el nuevo teléfono corresponde a este dispositivo anterior?\n\nDispositivo anterior: " +
-                                (coincidencia.datos.modelo || "Android") +
-                                "\nUID anterior: " + coincidencia.uid +
-                                "\n\nLa aprobación permitirá que el teléfono complete la recuperación."
-                            );
-
-                            if (!confirmar) {
-                                return;
-                            }
-
-                            botonAprobar.disabled = true;
-
-                            try {
-                                await aprobarSolicitudRecuperacion(
-                                    familiaId,
-                                    uidNuevo,
-                                    coincidencia.uid
-                                );
-
-                                mostrarMensaje(
-                                    mensajeGeneral,
-                                    "Solicitud aprobada. El teléfono podrá completar la recuperación."
-                                );
-                            } catch (error) {
-                                mensajeError(error);
-                                botonAprobar.disabled = false;
-                            }
-                        });
-
-                        grupo.appendChild(nombreAnterior);
-                        grupo.appendChild(fabricanteAnterior);
-                        grupo.appendChild(uidAnterior);
-                        grupo.appendChild(botonAprobar);
-
-                        elemento.appendChild(grupo);
-                    }
-                }
-
-                const botonRechazar = document.createElement("button");
-                botonRechazar.type = "button";
-                botonRechazar.textContent = "Rechazar solicitud";
-                botonRechazar.className = "boton-peligro";
-
-                botonRechazar.addEventListener("click", async () => {
-                    const confirmar = window.confirm(
-                        "¿Deseas rechazar esta solicitud de recuperación?"
-                    );
-
-                    if (!confirmar) {
-                        return;
-                    }
-
-                    botonRechazar.disabled = true;
-
-                    try {
-                        await rechazarSolicitudRecuperacion(
-                            familiaId,
-                            uidNuevo
-                        );
-
-                        mostrarMensaje(
-                            mensajeGeneral,
-                            "Solicitud de recuperación rechazada."
-                        );
-                    } catch (error) {
-                        mensajeError(error);
-                        botonRechazar.disabled = false;
-                    }
-                });
-
-                elemento.appendChild(botonRechazar);
-                listaSolicitudesRecuperacion.appendChild(elemento);
-            }
-        },
-        (error) => {
-            console.error(
-                "Error al escuchar solicitudes de recuperación:",
-                error
-            );
-
-            listaSolicitudesRecuperacion.replaceChildren();
-
-            const aviso = document.createElement("p");
-            aviso.className = "nota";
-            aviso.textContent =
-                "No se pudieron cargar las solicitudes de recuperación: " +
-                error.message;
-
-            listaSolicitudesRecuperacion.appendChild(aviso);
-        }
-    );
-}
-
-// =====================================================
-// APROBAR SOLICITUD DE RECUPERACIÓN
-// =====================================================
-
-async function aprobarSolicitudRecuperacion(
-    familiaId,
-    uidNuevo,
-    uidAnterior
-) {
-    if (!usuarioActual || usuarioActual.uid !== familiaId) {
-        throw new Error(
-            "Solo el propietario puede aprobar una recuperación."
-        );
-    }
-
-    const referenciaSolicitud = doc(
-        db,
-        "familias",
-        familiaId,
-        "solicitudesRecuperacion",
-        uidNuevo
-    );
-
-    const referenciaAnterior = doc(
-        db,
-        "familias",
-        familiaId,
-        "dispositivos",
-        uidAnterior
-    );
-
-    const [resultadoSolicitud, resultadoAnterior] = await Promise.all([
-        getDoc(referenciaSolicitud),
-        getDoc(referenciaAnterior)
-    ]);
-
-    if (!resultadoSolicitud.exists()) {
-        throw new Error("La solicitud ya no existe.");
-    }
-
-    if (!resultadoAnterior.exists()) {
-        throw new Error("El dispositivo anterior ya no existe.");
-    }
-
-    const solicitud = resultadoSolicitud.data();
-    const dispositivoAnterior = resultadoAnterior.data();
-
-    if (solicitud.estado !== "pendiente") {
-        throw new Error("Esta solicitud ya fue atendida.");
-    }
-
-    const identificadorSolicitud =
-        typeof solicitud.identificadorDispositivo === "string"
-            ? solicitud.identificadorDispositivo.trim()
-            : "";
-
-    const identificadorAnterior =
-        typeof dispositivoAnterior.identificadorDispositivo === "string"
-            ? dispositivoAnterior.identificadorDispositivo.trim()
-            : "";
-
-    if (
-        !identificadorSolicitud ||
-        identificadorSolicitud !== identificadorAnterior
-    ) {
-        throw new Error(
-            "El identificador del teléfono no coincide con el dispositivo anterior."
-        );
-    }
-
-    await updateDoc(referenciaSolicitud, {
-        estado: "aprobado",
-        resueltoEn: serverTimestamp(),
-        resueltoPor: usuarioActual.uid,
-        dispositivoAnteriorUid: uidAnterior
-    });
-}
-
-// =====================================================
-// RECHAZAR SOLICITUD DE RECUPERACIÓN
-// =====================================================
-
-async function rechazarSolicitudRecuperacion(
-    familiaId,
-    uidNuevo
-) {
-    if (!usuarioActual || usuarioActual.uid !== familiaId) {
-        throw new Error(
-            "Solo el propietario puede rechazar una recuperación."
-        );
-    }
-
-    const referenciaSolicitud = doc(
-        db,
-        "familias",
-        familiaId,
-        "solicitudesRecuperacion",
-        uidNuevo
-    );
-
-    const resultado = await getDoc(referenciaSolicitud);
-
-    if (!resultado.exists()) {
-        throw new Error("La solicitud ya no existe.");
-    }
-
-    if (resultado.data().estado !== "pendiente") {
-        throw new Error("Esta solicitud ya fue atendida.");
-    }
-
-    await updateDoc(referenciaSolicitud, {
-        estado: "rechazado",
-        resueltoEn: serverTimestamp(),
-        resueltoPor: usuarioActual.uid
-    });
 }
 
 // =====================================================
@@ -1158,208 +581,6 @@ async function desvincularDispositivo(uid) {
 }
 
 // =====================================================
-// ELIMINAR FAMILIA COMPLETA
-// =====================================================
-
-async function eliminarFamiliaCompleta() {
-    if (!usuarioActual || !familiaActualId) {
-        throw new Error("No hay una familia activa.");
-    }
-
-    if (usuarioActual.uid !== familiaActualId) {
-        throw new Error("La cuenta actual no es propietaria de esta familia.");
-    }
-
-    const idFamilia = familiaActualId;
-    const referenciaFamilia = doc(db, "familias", idFamilia);
-    const resultadoFamilia = await getDoc(referenciaFamilia);
-
-    if (!resultadoFamilia.exists()) {
-        throw new Error("La familia ya no existe.");
-    }
-
-    const datosFamilia = resultadoFamilia.data();
-    const alias = datosFamilia.codigoFamilia || null;
-
-    const resultadoDispositivos = await getDocs(
-        collection(db, "familias", idFamilia, "dispositivos")
-    );
-
-    const resultadoCodigos = await getDocs(
-        collection(db, "familias", idFamilia, "codigosVinculacion")
-    );
-
-    const resultadoSolicitudes = await getDocs(
-        collection(db, "familias", idFamilia, "solicitudesRecuperacion")
-    );
-
-    const dispositivos = resultadoDispositivos.docs;
-    const codigos = resultadoCodigos.docs;
-    const solicitudes = resultadoSolicitudes.docs;
-
-    const TAMANO_LOTE_DISPOSITIVOS = 100;
-
-    for (
-        let inicio = 0;
-        inicio < dispositivos.length;
-        inicio += TAMANO_LOTE_DISPOSITIVOS
-    ) {
-        const lote = writeBatch(db);
-
-        const grupo = dispositivos.slice(
-            inicio,
-            inicio + TAMANO_LOTE_DISPOSITIVOS
-        );
-
-        for (const documento of grupo) {
-            const uid = documento.id;
-
-            const referenciaDispositivoFamilia = doc(
-                db,
-                "familias",
-                idFamilia,
-                "dispositivos",
-                uid
-            );
-
-            const referenciaConfiguracion = doc(
-                db,
-                "familias",
-                idFamilia,
-                "dispositivos",
-                uid,
-                "configuracion",
-                "control"
-            );
-
-            const referenciaEstado = doc(
-                db,
-                "familias",
-                idFamilia,
-                "dispositivos",
-                uid,
-                "estado",
-                "administracion"
-            );
-
-            const referenciaDispositivoPrincipal = doc(
-                db,
-                "dispositivos",
-                uid
-            );
-
-            lote.update(referenciaDispositivoPrincipal, {
-                familiaId: "",
-                aliasFamilia: "",
-                estado: "sin_vincular",
-                codigoVinculacion: "",
-                vinculadoEn: deleteField()
-            });
-
-            lote.delete(referenciaConfiguracion);
-            lote.delete(referenciaEstado);
-            lote.delete(referenciaDispositivoFamilia);
-        }
-
-        await lote.commit();
-    }
-
-    const TAMANO_LOTE_CODIGOS = 450;
-
-    for (
-        let inicio = 0;
-        inicio < codigos.length;
-        inicio += TAMANO_LOTE_CODIGOS
-    ) {
-        const lote = writeBatch(db);
-
-        const grupo = codigos.slice(
-            inicio,
-            inicio + TAMANO_LOTE_CODIGOS
-        );
-
-        for (const documento of grupo) {
-            lote.delete(documento.ref);
-        }
-
-        await lote.commit();
-    }
-
-    const TAMANO_LOTE_SOLICITUDES = 450;
-
-    for (
-        let inicio = 0;
-        inicio < solicitudes.length;
-        inicio += TAMANO_LOTE_SOLICITUDES
-    ) {
-        const lote = writeBatch(db);
-
-        const grupo = solicitudes.slice(
-            inicio,
-            inicio + TAMANO_LOTE_SOLICITUDES
-        );
-
-        for (const documento of grupo) {
-            lote.delete(documento.ref);
-        }
-
-        await lote.commit();
-    }
-
-    if (alias) {
-        const referenciaAlias = doc(
-            db,
-            "familiasAlias",
-            alias
-        );
-
-        const loteAlias = writeBatch(db);
-        loteAlias.delete(referenciaAlias);
-        await loteAlias.commit();
-    }
-
-    const loteFinal = writeBatch(db);
-    loteFinal.delete(referenciaFamilia);
-    await loteFinal.commit();
-
-    detenerEscuchasFamilia();
-
-    familiaActualId = null;
-    dispositivoSeleccionadoId = null;
-    bloqueoTotalSolicitado = false;
-
-    editorDispositivo.classList.add("oculto");
-    familiaCreada.classList.add("oculto");
-    familiaNoCreada.classList.remove("oculto");
-
-    aliasFamilia.textContent = "";
-    listaDispositivos.replaceChildren();
-    listaSolicitudesRecuperacion.replaceChildren();
-    contenedorCodigo.classList.add("oculto");
-
-    mostrarMensaje(
-        mensajeGeneral,
-        "La familia fue eliminada correctamente. Los dispositivos quedaron desvinculados y sus registros principales se conservaron."
-    );
-}
-
-// =====================================================
-// RUTAS DE CONFIGURACIÓN
-// =====================================================
-
-function referenciaConfiguracion(uid) {
-    return doc(
-        db,
-        "familias",
-        familiaActualId,
-        "dispositivos",
-        uid,
-        "configuracion",
-        "control"
-    );
-}
-
-// =====================================================
 // SELECCIONAR DISPOSITIVO
 // =====================================================
 
@@ -1378,8 +599,39 @@ async function seleccionarDispositivo(uid, datos) {
         "Cargando configuración del dispositivo..."
     );
 
-    await cargarConfiguracion(uid);
-    await cargarEstadoAdministracion(uid);
+    try {
+        await cargarConfiguracion(uid);
+        await cargarEstadoAdministracion(uid);
+
+        mostrarEstadoConfiguracion(
+            "Configuración del dispositivo cargada.",
+            "activo"
+        );
+    } catch (error) {
+        mostrarEstadoConfiguracion(
+            "No fue posible cargar toda la información."
+        );
+
+        mensajeError(error);
+    }
+
+    escucharDispositivos(familiaActualId);
+}
+
+// =====================================================
+// RUTA DE CONFIGURACIÓN
+// =====================================================
+
+function referenciaConfiguracion(uid) {
+    return doc(
+        db,
+        "familias",
+        familiaActualId,
+        "dispositivos",
+        uid,
+        "configuracion",
+        "control"
+    );
 }
 
 // =====================================================
@@ -1388,38 +640,50 @@ async function seleccionarDispositivo(uid, datos) {
 
 async function cargarConfiguracion(uid) {
     const referencia = referenciaConfiguracion(uid);
+
     const resultado = await getDoc(referencia);
 
-    const configuracion = resultado.exists()
-        ? resultado.data()
-        : obtenerConfiguracionPredeterminada();
+    let configuracion;
+
+    if (resultado.exists()) {
+        configuracion = resultado.data();
+    } else {
+        configuracion = obtenerConfiguracionPredeterminada();
+    }
+
+    pintarConfiguracion(configuracion);
+}
+
+// =====================================================
+// MOSTRAR CONFIGURACIÓN EN LA INTERFAZ
+// =====================================================
+
+function pintarConfiguracion(configuracion) {
+    const predeterminada = obtenerConfiguracionPredeterminada();
+
+    controlesActivos.checked =
+        configuracion.activo === true;
 
     limiteGeneralMinutos.value =
-        configuracion.limiteDiarioMinutos ?? 120;
+        configuracion.limiteDiarioMinutos ??
+        predeterminada.limiteDiarioMinutos;
+
+    const horarios = configuracion.horarios || {};
 
     for (const dia of DIAS) {
-        const horario = configuracion.horarios?.[dia.id] || {
-            activo: true,
-            inicio: dia.inicio,
-            fin: dia.fin,
-            limiteMinutos: 0
-        };
+        const datos = horarios[dia.id] || predeterminada.horarios[dia.id];
 
-        document.getElementById(
-            `inicio_${dia.id}`
-        ).value = horario.inicio;
+        document.getElementById(`inicio_${dia.id}`).value =
+            datos.inicio || dia.inicio;
 
-        document.getElementById(
-            `fin_${dia.id}`
-        ).value = horario.fin;
+        document.getElementById(`fin_${dia.id}`).value =
+            datos.fin || dia.fin;
 
-        document.getElementById(
-            `limite_${dia.id}`
-        ).value = horario.limiteMinutos ?? 0;
+        document.getElementById(`limite_${dia.id}`).value =
+            datos.limiteMinutos ?? 0;
 
-        document.getElementById(
-            `activo_${dia.id}`
-        ).checked = horario.activo !== false;
+        document.getElementById(`activo_${dia.id}`).checked =
+            datos.activo !== false;
     }
 
     aplicacionesBloqueadas.value = (
@@ -1434,13 +698,6 @@ async function cargarConfiguracion(uid) {
         configuracion.bloqueoTotalSolicitado === true;
 
     actualizarEstadoPestillo();
-
-    mostrarEstadoConfiguracion(
-        resultado.exists()
-            ? "Configuración cargada."
-            : "Este dispositivo todavía no tiene una configuración guardada.",
-        resultado.exists() ? "activo" : ""
-    );
 }
 
 // =====================================================
@@ -1566,7 +823,7 @@ function obtenerConfiguracionFormulario() {
 
     return {
         version: 1,
-        activo: true,
+        activo: controlesActivos.checked,
         limiteDiarioMinutos: limiteGeneral,
         horarios,
         aplicacionesBloqueadas: bloqueadas,
@@ -1840,39 +1097,6 @@ btnCrearFamilia.addEventListener("click", async () => {
 });
 
 // =====================================================
-// ELIMINAR FAMILIA
-// =====================================================
-
-btnEliminarFamilia.addEventListener("click", async () => {
-    const primeraConfirmacion = window.confirm(
-        "¿Estás seguro de eliminar permanentemente esta familia? Se eliminarán sus códigos, solicitudes, configuraciones y vinculaciones."
-    );
-
-    if (!primeraConfirmacion) {
-        return;
-    }
-
-    const segundaConfirmacion = window.confirm(
-        "CONFIRMACIÓN FINAL: esta acción no se puede deshacer. Los dispositivos quedarán sin vincular. ¿Continuar?"
-    );
-
-    if (!segundaConfirmacion) {
-        return;
-    }
-
-    btnEliminarFamilia.disabled = true;
-    ocultarMensaje(mensajeGeneral);
-
-    try {
-        await eliminarFamiliaCompleta();
-    } catch (error) {
-        mensajeError(error);
-    } finally {
-        btnEliminarFamilia.disabled = false;
-    }
-});
-
-// =====================================================
 // GENERAR CÓDIGO
 // =====================================================
 
@@ -1945,9 +1169,7 @@ btnCerrarEditor.addEventListener("click", () => {
 
     editorDispositivo.classList.add("oculto");
 
-    if (familiaActualId) {
-        escucharDispositivos(familiaActualId);
-    }
+    escucharDispositivos(familiaActualId);
 });
 
 // =====================================================
@@ -1972,7 +1194,10 @@ onAuthStateChanged(auth, async (usuario) => {
 
     usuarioActual = usuario;
 
-    detenerEscuchasFamilia();
+    if (detenerDispositivos) {
+        detenerDispositivos();
+        detenerDispositivos = null;
+    }
 
     familiaActualId = null;
     dispositivoSeleccionadoId = null;
@@ -1982,10 +1207,6 @@ onAuthStateChanged(auth, async (usuario) => {
     if (!usuario) {
         seccionPanel.classList.add("oculto");
         seccionAcceso.classList.remove("oculto");
-
-        if (listaSolicitudesRecuperacion) {
-            listaSolicitudesRecuperacion.replaceChildren();
-        }
 
         return;
     }

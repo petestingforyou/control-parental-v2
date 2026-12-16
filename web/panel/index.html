@@ -230,15 +230,6 @@
             font-size: 12px;
         }
 
-        .zona-peligro {
-            border: 1px solid #991b1b;
-            background: #2b1720;
-        }
-
-        .zona-peligro h2 {
-            color: #fca5a5;
-        }
-
         @media (max-width: 650px) {
             body {
                 padding: 10px;
@@ -388,55 +379,7 @@
                 </p>
 
                 <div id="listaDispositivos">
-    <p class="nota">Cargando dispositivos...</p>
-</div>
-
-<hr class="separador">
-
-<!-- RECUPERACIÓN DE VÍNCULOS -->
-
-<h2>Solicitudes de recuperación</h2>
-
-<p class="nota">
-    Aquí aparecerán los teléfonos que soliciten recuperar
-    su vinculación después de reinstalar Golden Cage.
-    Comprueba el dispositivo antes de autorizarlo.
-</p>
-
-<div id="listaSolicitudesRecuperacion">
-    <p class="nota">
-        Cargando solicitudes de recuperación...
-    </p>
-</div>
-
-                <hr class="separador">
-
-                <!-- ELIMINAR FAMILIA -->
-
-                <div class="tarjeta zona-peligro">
-
-                    <h2>Zona de eliminación</h2>
-
-                    <p>
-                        Esta opción elimina la familia y sus datos
-                        asociados, incluidos los dispositivos vinculados,
-                        sus configuraciones y los códigos de vinculación.
-                    </p>
-
-                    <p class="advertencia">
-                        Esta operación es permanente. Los dispositivos
-                        dejarán de pertenecer a esta familia. No se debe
-                        confundir con eliminar una sola vinculación.
-                    </p>
-
-                    <button
-                        id="btnEliminarFamilia"
-                        class="peligro"
-                        type="button"
-                    >
-                        Eliminar familia permanentemente
-                    </button>
-
+                    <p class="nota">Cargando dispositivos...</p>
                 </div>
 
             </div>
@@ -467,6 +410,27 @@
                 <div id="estadoConfiguracion" class="estado">
                     Selecciona un dispositivo.
                 </div>
+
+                <hr class="separador">
+
+                <!-- ACTIVAR CONTROLES PARENTALES -->
+
+                <h2>Protección parental</h2>
+
+                <label for="controlesActivos">
+                    <input
+                        type="checkbox"
+                        id="controlesActivos"
+                    >
+                    Activar controles parentales
+                </label>
+
+                <p class="ayuda">
+                    Cuando esta opción esté activada, Android podrá
+                    aplicar el bloqueo de las aplicaciones configuradas,
+                    siempre que el servicio de accesibilidad esté habilitado.
+                    Los límites diarios y horarios todavía no están implementados.
+                </p>
 
                 <hr class="separador">
 
@@ -539,8 +503,8 @@
 
                 <p class="ayuda">
                     Los identificadores de paquete deben ser exactos.
-                    La aplicación Android todavía tendrá que implementar
-                    la aplicación efectiva de estas reglas.
+                    Android puede aplicar el bloqueo individual de aplicaciones
+                    cuando la protección parental esté activada.
                 </p>
 
                 <hr class="separador">
